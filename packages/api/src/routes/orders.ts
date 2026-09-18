@@ -54,7 +54,7 @@ router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, 
 
     const total = subtotal + shippingCharge - discount;
 
-    // Get estimated delivery time from settings
+    // Get estimated delivery time from settings here
     const settings = await StoreSettings.findOne();
     const etaMinutes = settings?.estimatedDeliveryMinutes || 45;
     const estimatedDeliveryAt = new Date(Date.now() + etaMinutes * 60 * 1000);
@@ -86,7 +86,7 @@ router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, 
     await Cart.findOneAndDelete({ user: req.user!.sub });
 
     const user = await User.findById(req.user!.sub);
-    if (user?.email) sendOrderConfirmationEmail(user.email, order).catch(() => {});
+    if (user?.email) sendOrderConfirmationEmail(user.email, order).catch(() => { });
 
     if (paymentMethod === 'cod') {
       // Broadcast new order to admins
@@ -171,7 +171,7 @@ router.get('/:id', requireAuth, async (req: AuthedRequest, res: Response) => {
 
 router.put('/:id/status', requireAuth, requireRole('super_admin', 'order_manager'), async (req: AuthedRequest, res: Response) => {
   const { status, note } = req.body;
-  const validStatuses = ['pending','received','confirmed','accepted','processing','packing','packed','assigned_delivery','shipped','out_for_delivery','delivered','completed','cancelled','returned','refunded','abandoned'];
+  const validStatuses = ['pending', 'received', 'confirmed', 'accepted', 'processing', 'packing', 'packed', 'assigned_delivery', 'shipped', 'out_for_delivery', 'delivered', 'completed', 'cancelled', 'returned', 'refunded', 'abandoned'];
   if (!validStatuses.includes(status)) return res.status(400).json({ error: 'Invalid status' });
   const order = await Order.findByIdAndUpdate(req.params.id, {
     status, $push: { statusHistory: { status, at: new Date(), note } },
@@ -179,7 +179,7 @@ router.put('/:id/status', requireAuth, requireRole('super_admin', 'order_manager
   if (!order) return res.status(404).json({ error: 'Not found' });
   const customer = order.customer as any;
   if (customer?.email && ['completed', 'cancelled'].includes(status)) {
-    sendOrderStatusEmail(customer.email, order.orderNumber, status).catch(() => {});
+    sendOrderStatusEmail(customer.email, order.orderNumber, status).catch(() => { });
   }
 
   // Broadcast status update to the customer
