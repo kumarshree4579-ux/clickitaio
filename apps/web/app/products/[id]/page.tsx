@@ -1,4 +1,3 @@
-import Header from '../../../components/Header';
 import AddToCartButton from '../../../components/AddToCartButton';
 import WishlistButton from '../../../components/WishlistButton';
 import ReviewsSection from '../../../components/ReviewsSection';
@@ -6,6 +5,7 @@ import ImageGallery from '../../../components/ImageGallery';
 import RelatedProducts from '../../../components/RelatedProducts';
 import RecentlyViewed from '../../../components/RecentlyViewed';
 import ProductTracker from '../../../components/ProductTracker';
+import InfiniteCategoryFeed from '../../../components/InfiniteCategoryFeed';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
@@ -46,13 +46,11 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
 
   return (
     <>
-
-
       <main className="bg-gray-50 min-h-screen pb-24 md:pb-8">
 
         {/* ── Breadcrumb ── */}
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 pt-3 sm:pt-5">
-          <nav className="flex items-center gap-1 text-[11px] sm:text-xs text-gray-400 overflow-x-auto scrollbar-hide whitespace-nowrap">
+        <div className="hidden md:block max-w-6xl mx-auto px-6 pt-5">
+          <nav className="flex items-center gap-1 text-xs text-gray-400 overflow-x-auto scrollbar-hide whitespace-nowrap">
             <Link href="/" className="hover:text-primary shrink-0">Home</Link>
             <span className="shrink-0">/</span>
             <Link href="/products" className="hover:text-primary shrink-0">Products</Link>
@@ -66,18 +64,18 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
         </div>
 
         {/* ── Main content ── */}
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 mt-3 sm:mt-5">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-6 lg:gap-10">
+        <div className="max-w-6xl mx-auto px-0 md:px-6 mt-0 md:mt-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-0 md:gap-6 lg:gap-10">
 
             {/* ── Images ── */}
             <div className="md:sticky md:top-20 md:self-start">
-              <div className="bg-white rounded-2xl p-2 sm:p-3 shadow-sm">
+              <div className="bg-gray-100 md:bg-white md:rounded-2xl md:p-3 md:shadow-sm">
                 <ImageGallery images={product.images} name={product.name} />
               </div>
             </div>
 
             {/* ── Info ── */}
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-3 bg-white rounded-t-3xl -mt-6 relative z-10 p-4 md:p-0 md:mt-0 md:bg-transparent md:rounded-none">
 
               {/* Brand + badges */}
               <div className="flex flex-wrap items-center gap-1.5">
@@ -166,58 +164,69 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
             </div>
           </div>
 
-          {/* ── Description ── */}
-          {product.description && (
-            <div className="mt-4 bg-white rounded-2xl shadow-sm overflow-hidden">
-              <div className="px-4 sm:px-5 py-3.5 border-b border-gray-100">
-                <h2 className="font-bold text-gray-900 text-sm sm:text-base">Product Description</h2>
+          <div className="px-3 md:px-0 bg-white md:bg-transparent pb-4 md:pb-0">
+            {/* ── Description ── */}
+            {product.description && (
+              <div className="mt-4 md:mt-6 bg-white md:rounded-2xl md:shadow-sm overflow-hidden border-t md:border-none border-gray-100">
+                <div className="px-1 md:px-5 py-3.5 md:border-b border-gray-100">
+                  <h2 className="font-bold text-gray-900 text-sm sm:text-base">Product Description</h2>
+                </div>
+                <div className="px-1 md:px-5 pb-4 md:py-4">
+                  <p className="text-gray-600 text-sm leading-relaxed whitespace-pre-line">{product.description}</p>
+                </div>
               </div>
-              <div className="px-4 sm:px-5 py-4">
-                <p className="text-gray-600 text-sm leading-relaxed whitespace-pre-line">{product.description}</p>
-              </div>
-            </div>
-          )}
+            )}
 
-          {/* ── Specs ── */}
-          {(product.weight || product.warranty || product.returnPolicy || product.sku) && (
-            <div className="mt-3 bg-white rounded-2xl shadow-sm overflow-hidden">
-              <div className="px-4 sm:px-5 py-3.5 border-b border-gray-100">
-                <h2 className="font-bold text-gray-900 text-sm sm:text-base">Specifications</h2>
+            {/* ── Specs ── */}
+            {(product.weight || product.warranty || product.returnPolicy || product.sku) && (
+              <div className="mt-4 md:mt-3 bg-white md:rounded-2xl md:shadow-sm overflow-hidden border-t md:border-none border-gray-100">
+                <div className="px-1 md:px-5 py-3.5 md:border-b border-gray-100">
+                  <h2 className="font-bold text-gray-900 text-sm sm:text-base">Specifications</h2>
+                </div>
+                <div className="divide-y divide-gray-50">
+                  {[
+                    product.weight && ['Weight', product.weight],
+                    product.warranty && ['Warranty', product.warranty],
+                    product.returnPolicy && ['Returns', product.returnPolicy],
+                    product.sku && ['SKU', product.sku],
+                  ].filter(Boolean).map(([label, value]: any) => (
+                    <div key={label} className="flex items-start px-1 md:px-5 py-3 text-sm gap-4">
+                      <span className="w-24 sm:w-32 text-gray-400 shrink-0 text-xs sm:text-sm">{label}</span>
+                      <span className="text-gray-800 font-medium text-xs sm:text-sm">{value}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
-              <div className="divide-y divide-gray-50">
-                {[
-                  product.weight && ['Weight', `${product.weight}g`],
-                  product.warranty && ['Warranty', product.warranty],
-                  product.returnPolicy && ['Returns', product.returnPolicy],
-                  product.sku && ['SKU', product.sku],
-                ].filter(Boolean).map(([label, value]: any) => (
-                  <div key={label} className="flex items-start px-4 sm:px-5 py-3 text-sm gap-4">
-                    <span className="w-24 sm:w-32 text-gray-400 shrink-0 text-xs sm:text-sm">{label}</span>
-                    <span className="text-gray-800 font-medium text-xs sm:text-sm">{value}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+            )}
 
-          {/* ── Reviews ── */}
-          <div className="mt-3" id="reviews">
-            <ReviewsSection productId={product._id} />
+            {/* ── Reviews ── */}
+            <div className="mt-6 md:mt-3 border-t md:border-none border-gray-100 pt-4 md:pt-0" id="reviews">
+              <ReviewsSection productId={product._id} />
+            </div>
+
+            {/* ── Related ── */}
+            {product.category && (
+              <div className="border-t md:border-none border-gray-100 mt-6 pt-4 md:pt-0">
+                <RelatedProducts categoryId={product.category._id} categoryName={product.category.name} excludeId={product._id} />
+              </div>
+            )}
+
+            {/* ── Recently viewed ── */}
+            <div className="border-t md:border-none border-gray-100 mt-6 pt-4 md:pt-0">
+              <RecentlyViewed excludeId={product._id} />
+            </div>
+
+            {/* ── Infinite Category Feed ── */}
+            {product.category && (
+              <InfiniteCategoryFeed currentCategoryId={product.category._id} parentId={product.category.parent} />
+            )}
+
+            <ProductTracker productId={product._id} />
           </div>
-
-          {/* ── Related ── */}
-          {product.category && (
-            <RelatedProducts categoryId={product.category._id} categoryName={product.category.name} excludeId={product._id} />
-          )}
-
-          {/* ── Recently viewed ── */}
-          <RecentlyViewed excludeId={product._id} />
-
-          <ProductTracker productId={product._id} />
         </div>
 
         {/* ── Mobile sticky CTA ── */}
-        <div className="fixed bottom-[90px] left-0 right-0 z-40 md:hidden bg-white/95 backdrop-blur-sm border-t border-gray-100 px-3 py-2.5 flex items-center gap-2.5 shadow-[0_-2px_16px_rgba(0,0,0,0.08)]">
+        <div className="fixed bottom-[calc(58px+env(safe-area-inset-bottom))] left-0 right-0 z-40 md:hidden bg-white/95 backdrop-blur-sm border-t border-gray-100 px-3 py-2.5 flex items-center gap-2.5 shadow-[0_-2px_16px_rgba(0,0,0,0.08)]">
           <div className="shrink-0 min-w-0">
             <p className="text-sm font-bold text-gray-900 leading-none">₹{fmt(product.sellingPrice)}</p>
             {discount > 0 && <p className="text-[10px] text-gray-400 line-through mt-0.5">₹{fmt(product.mrp)}</p>}

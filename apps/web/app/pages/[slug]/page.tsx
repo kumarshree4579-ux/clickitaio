@@ -1,4 +1,3 @@
-import Header from '../../../components/Header';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import API from '../../../lib/api';
@@ -31,7 +30,6 @@ export default async function CmsPage({ params }: { params: Promise<{ slug: stri
 
   return (
     <>
-
       <main className="min-h-screen bg-gray-50">
 
         {/* Hero banner */}

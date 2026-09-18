@@ -1,7 +1,9 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import ProductCard from '../../components/ProductCard';
+import API from '../../lib/api';
 
 interface Props {
   sp: any;
@@ -32,6 +34,68 @@ export default function ProductsClient({ sp, topCats, brands, total, page, activ
   }
   const [drawerOpen, setDrawerOpen] = useState(false);
   const router = useRouter();
+
+  const [extraProducts, setExtraProducts] = useState<any[]>([]);
+  const [currentPage, setCurrentPage] = useState(page);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState(false);
+  const [hasMore, setHasMore] = useState(total > page * 20);
+  const observerRef = useRef<HTMLDivElement>(null);
+
+  // If filter props change, reset infinite scroll state
+  useEffect(() => {
+    setExtraProducts([]);
+    setCurrentPage(page);
+    setHasMore(total > page * 20);
+    setError(false);
+  }, [sp, total, page]);
+
+  const loadMore = useCallback(async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    setError(false);
+    try {
+      const p = new URLSearchParams();
+      if (sp.q) p.set('q', sp.q);
+      if (sp.category) p.set('category', sp.category);
+      if (sp.brand) p.set('brand', sp.brand);
+      if (sp.sort) p.set('sort', sp.sort);
+      if (sp.newArrival) p.set('newArrival', sp.newArrival);
+      if (sp.bestSeller) p.set('bestSeller', sp.bestSeller);
+      if (sp.featured) p.set('featured', sp.featured);
+      p.set('limit', '20');
+      p.set('status', 'active');
+      p.set('page', String(currentPage + 1));
+      
+      const res = await fetch(`${API}/products?${p.toString()}`);
+      if (!res.ok) throw new Error('Failed to load more');
+      const data = await res.json();
+      
+      let fetchedProducts = data.items || [];
+      // Apply client-side sort if needed
+      if (sp.sort === 'price_asc') fetchedProducts.sort((a: any, b: any) => a.sellingPrice - b.sellingPrice);
+      else if (sp.sort === 'price_desc') fetchedProducts.sort((a: any, b: any) => b.sellingPrice - a.sellingPrice);
+      
+      setExtraProducts(prev => [...prev, ...fetchedProducts]);
+      setCurrentPage(prev => prev + 1);
+      setHasMore((currentPage + 1) * 20 < data.total);
+    } catch (err) {
+      setError(true);
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [currentPage, hasMore, loadingMore, sp]);
+
+  useEffect(() => {
+    const ob = new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting && !error && !loadingMore && hasMore) {
+        loadMore();
+      }
+    }, { threshold: 0.1, rootMargin: '200px' });
+    
+    if (observerRef.current) ob.observe(observerRef.current);
+    return () => ob.disconnect();
+  }, [loadMore, error, loadingMore, hasMore]);
 
   function removeFilter(key: string) {
     const p = new URLSearchParams();
@@ -161,33 +225,24 @@ export default function ProductsClient({ sp, topCats, brands, total, page, activ
         {/* Main content */}
         <div className="flex-1 min-w-0">
           {children}
-          {/* Pagination */}
-          {total > 20 && (
-            <div className="flex justify-center items-center gap-2 mt-8">
-              {page > 1 && (
-                <Link href={buildUrl({ page: String(page - 1) })}
-                  className="flex items-center gap-1.5 px-4 py-2 border border-gray-200 rounded-xl text-sm hover:bg-gray-50 transition-colors">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
-                  Prev
-                </Link>
-              )}
-              {Array.from({ length: Math.min(5, Math.ceil(total / 20)) }, (_, i) => {
-                const pg = Math.max(1, page - 2) + i;
-                if (pg > Math.ceil(total / 20)) return null;
-                return (
-                  <Link key={pg} href={buildUrl({ page: String(pg) })}
-                    className={`w-9 h-9 flex items-center justify-center rounded-xl text-sm font-medium transition-colors ${pg === page ? 'bg-primary text-white' : 'border border-gray-200 hover:bg-gray-50 text-gray-600'}`}>
-                    {pg}
-                  </Link>
-                );
-              })}
-              {page * 20 < total && (
-                <Link href={buildUrl({ page: String(page + 1) })}
-                  className="flex items-center gap-1.5 px-4 py-2 border border-gray-200 rounded-xl text-sm hover:bg-gray-50 transition-colors">
-                  Next
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
-                </Link>
-              )}
+          {/* Extra Products Grid */}
+          {extraProducts.length > 0 && (
+            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2 sm:gap-4 mt-2 sm:mt-4">
+              {extraProducts.map((p: any) => <ProductCard key={p._id} product={p} />)}
+            </div>
+          )}
+          
+          {/* Infinite Scroll Loader */}
+          {hasMore && (
+            <div ref={observerRef} className="flex justify-center items-center py-8 h-32">
+              {loadingMore ? (
+                <div className="w-8 h-8 border-4 border-gray-200 border-t-primary rounded-full animate-spin"></div>
+              ) : error ? (
+                <div className="flex flex-col items-center gap-3 bg-red-50 px-6 py-4 rounded-2xl border border-red-100">
+                  <p className="text-sm font-medium text-red-600">Failed to load more products.</p>
+                  <button onClick={loadMore} className="bg-red-500 hover:bg-red-600 transition-colors text-white px-5 py-2 rounded-xl text-sm font-semibold shadow-sm">Try again</button>
+                </div>
+              ) : null}
             </div>
           )}
         </div>

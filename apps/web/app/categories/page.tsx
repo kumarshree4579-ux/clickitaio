@@ -1,4 +1,3 @@
-import Header from '../../components/Header';
 import API from '../../lib/api';
 import ReloadButton from '../../components/ReloadButton';
 import ScrollSpyLayout from './ScrollSpyLayout';
@@ -23,7 +22,6 @@ export default async function CategoriesPage() {
 
   return (
     <>
-      <Header />
       {mainCategories.length > 0 ? (
         <ScrollSpyLayout categories={mainCategories} />
       ) : (

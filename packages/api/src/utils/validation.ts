@@ -31,22 +31,30 @@ export const ProductSchema = z.object({
   sellingPrice: z.number().positive(),
   stock: z.number().int().min(0).default(0),
   minStock: z.number().int().min(0).default(0),
-  category: z.string().optional(),
-  subCategory: z.string().optional(),
-  brand: z.string().optional(),
-  description: z.string().max(5000).optional(),
-  shortDescription: z.string().max(500).optional(),
+  category: z.string().nullable().optional(),
+  subCategory: z.string().nullable().optional(),
+  brand: z.string().nullable().optional(),
+  description: z.string().max(5000).nullable().optional(),
+  shortDescription: z.string().max(500).nullable().optional(),
   status: z.enum(['active', 'inactive', 'draft']).default('active'),
   isFeatured: z.boolean().default(false),
   isNewArrival: z.boolean().default(false),
   isBestSeller: z.boolean().default(false),
   isTrending: z.boolean().default(false),
   gst: z.number().min(0).max(100).default(0),
-  weight: z.string().max(100).optional(),
-  warranty: z.string().max(200).optional(),
-  returnPolicy: z.string().max(500).optional(),
+  weight: z.string().max(100).nullable().optional(),
+  warranty: z.string().max(200).nullable().optional(),
+  returnPolicy: z.string().max(500).nullable().optional(),
   tags: z.array(z.string()).default([]),
   images: z.array(z.object({ url: z.string().url(), alt: z.string().optional(), public_id: z.string().optional() })).default([]),
+  variants: z.array(z.object({
+    sku: z.string(),
+    attributes: z.record(z.string(), z.string()),
+    price: z.number().min(0),
+    stock: z.number().int().min(0).default(0),
+    image: z.string().nullable().optional(),
+    barcode: z.string().nullable().optional(),
+  })).default([]),
 });
 
 export const CategorySchema = z.object({
@@ -126,9 +134,12 @@ export function validate(schema: z.ZodSchema) {
   return (req: Request, res: Response, next: NextFunction) => {
     const result = schema.safeParse(req.body);
     if (!result.success) {
+      const details = (result as any).error.issues.map((e: any) => ({ field: e.path.join('.'), message: e.message }));
+      const firstError = details[0];
+      const errorMessage = firstError ? `${firstError.field}: ${firstError.message}` : 'Validation failed';
       return res.status(400).json({
-        error: 'Validation failed',
-        details: (result as any).error.issues.map((e: any) => ({ field: e.path.join('.'), message: e.message })),
+        error: errorMessage,
+        details: details,
       });
     }
     req.body = result.data;

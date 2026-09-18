@@ -1,4 +1,3 @@
-import Header from '../../../components/Header';
 import Link from 'next/link';
 import API from '../../../lib/api';
 import InfiniteProducts from './InfiniteProducts';
@@ -30,7 +29,6 @@ export default async function CategoryDetailPage({
   if (!categories || categories.length === 0) {
     return (
       <div className="min-h-screen flex flex-col bg-gray-50">
-        <Header />
         <main className="flex-1 flex flex-col items-center justify-center p-6 text-center">
           <div className="w-20 h-20 bg-white rounded-full flex items-center justify-center shadow-sm mb-5">
             <span className="text-4xl">🗂️</span>
@@ -52,7 +50,6 @@ export default async function CategoryDetailPage({
 
   return (
     <div className="min-h-screen flex flex-col">
-      <Header />
       {/* Breadcrumb */}
       <div className="bg-white border-b border-gray-100">
         <div className="w-full px-3 sm:px-6 lg:px-8 py-0">

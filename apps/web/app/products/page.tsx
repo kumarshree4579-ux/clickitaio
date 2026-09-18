@@ -1,4 +1,3 @@
-import Header from '../../components/Header';
 import ProductCard from '../../components/ProductCard';
 import ProductsClient from './ProductsClient';
 import Link from 'next/link';
@@ -52,7 +51,6 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <Header />
       <main className="w-full px-3 sm:px-6 lg:px-8 py-3 pb-[calc(4rem+env(safe-area-inset-bottom))] sm:py-6 sm:pb-6">
 
         {/* Breadcrumb */}

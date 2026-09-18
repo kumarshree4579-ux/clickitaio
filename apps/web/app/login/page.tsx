@@ -39,10 +39,23 @@ export default function LoginPage() {
 
   async function requestOtp(e: React.FormEvent) {
     e.preventDefault();
-    setLoading(true); setError('');
+    setError('');
+    
     const input = email.trim();
-    const isMobile = /^\d{10}$/.test(input);
-    const body = isMobile ? { mobile: input } : { email: input };
+    const isMobileInput = /^\d+$/.test(input);
+    
+    // Frontend Validation
+    if (isMobileInput && input.length !== 10) {
+      setError('Please enter a valid 10-digit mobile number');
+      return;
+    }
+    if (!isMobileInput && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input)) {
+      setError('Please enter a valid email address');
+      return;
+    }
+
+    setLoading(true);
+    const body = isMobileInput ? { mobile: input } : { email: input };
     const res = await fetch(`${API}/auth/request-otp`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -129,32 +142,31 @@ export default function LoginPage() {
       </div>
 
       {/* Right panel — form */}
-      <div className="flex-1 flex flex-col min-h-screen bg-gray-50">
-
-        {/* Mobile top bar */}
-        <div className="lg:hidden flex items-center justify-between px-4 pt-5 pb-2">
-          <Link href="/" className="flex items-center gap-2">
-            <img src="/logo192.png" alt="Ecom" className="w-8 h-8 rounded-xl object-contain" />
-            <span className="font-bold text-gray-900 text-base">Ecom</span>
-          </Link>
-          <Link href="/" className="text-xs text-primary font-medium hover:underline">
-            ← Back to store
-          </Link>
-        </div>
+      <div className="flex-1 flex flex-col min-h-screen bg-gray-50/50">
 
         {/* Form area */}
-        <div className="flex-1 flex items-center justify-center px-4 py-8 sm:px-10">
-          <div className="w-full max-w-sm">
+        <div className="flex-1 flex flex-col items-center justify-center px-4 py-8 sm:px-10">
+          <Link href="/" className="lg:hidden text-xs text-gray-500 font-medium hover:text-gray-800 transition-colors mb-6 flex items-center gap-1">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
+            Back to store
+          </Link>
+
+          <div className="w-full max-w-[420px] bg-white p-6 sm:p-10 rounded-[2rem] shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-gray-100/60">
+            
+            {/* Mobile Logo */}
+            <div className="lg:hidden flex justify-center mb-6">
+              <img src="/logo192.png" alt="Ecom" className="w-14 h-14 rounded-2xl object-contain shadow-sm border border-gray-50" />
+            </div>
 
             {/* Heading */}
-            <div className="mb-6 sm:mb-8">
-              <h1 className="text-xl sm:text-3xl font-bold text-gray-900">
+            <div className="mb-8 text-center lg:text-left">
+              <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">
                 {step === 'email' ? 'Welcome back 👋' : 'Check your inbox'}
               </h1>
-              <p className="text-gray-500 text-sm mt-2">
+              <p className="text-gray-500 text-sm mt-2.5 font-medium leading-relaxed">
                 {step === 'email'
                   ? 'Sign in with your email or phone number — no password needed.'
-                  : <>We sent a 6-digit code to <span className="font-semibold text-gray-700">{email}</span></>}
+                  : <>We sent a 6-digit secure code to <span className="font-bold text-gray-800 block mt-1">{email}</span></>}
               </p>
             </div>
 
@@ -169,50 +181,83 @@ export default function LoginPage() {
             )}
 
             {step === 'email' ? (
-              <form onSubmit={requestOtp} className="space-y-4">
+              <form onSubmit={requestOtp} className="space-y-5">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Email or Phone Number</label>
-                  <input
-                    type="text" value={email} onChange={e => setEmail(e.target.value)} required
-                    placeholder="you@example.com or 9876543210" autoFocus
-                    className="w-full bg-white border border-gray-200 rounded-2xl px-4 py-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all shadow-sm"
-                  />
+                  <label className="block text-sm font-bold text-gray-700 mb-2">Email or Phone Number</label>
+                  <div className="relative flex items-center">
+                    {email.length > 0 && /^\d+$/.test(email) ? (
+                      <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                        <span className="text-gray-500 font-bold text-sm">+91</span>
+                        <div className="h-4 w-px bg-gray-300 mx-2"></div>
+                      </div>
+                    ) : (
+                      <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                        <svg className="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                        </svg>
+                      </div>
+                    )}
+                    <input
+                      type="text" 
+                      inputMode={email.length > 0 && /^\d+$/.test(email) ? "numeric" : "text"}
+                      maxLength={255}
+                      value={email} 
+                      onChange={e => {
+                        const val = e.target.value;
+                        if (/^\d+$/.test(val) && val.length > 10) return;
+                        setEmail(val);
+                      }} 
+                      required
+                      placeholder="Enter email or 10-digit mobile" autoFocus
+                      className={`w-full bg-gray-50/50 border border-gray-200 rounded-2xl ${email.length > 0 && /^\d+$/.test(email) ? 'pl-[68px]' : 'pl-11'} pr-4 py-3.5 text-sm font-semibold text-gray-900 focus:outline-none focus:border-primary focus:ring-4 focus:ring-primary/10 transition-all placeholder:text-gray-400 placeholder:font-normal`}
+                    />
+                  </div>
                 </div>
                 <button type="submit" disabled={loading}
-                  className="w-full bg-primary hover:bg-primary-dark active:bg-indigo-800 text-white font-semibold py-3.5 rounded-2xl transition-all disabled:opacity-60 flex items-center justify-center gap-2 shadow-sm shadow-indigo-200 text-sm">
+                  className="w-full bg-primary hover:bg-primary-dark active:bg-indigo-800 text-white font-bold py-4 rounded-2xl transition-all disabled:opacity-60 flex items-center justify-center gap-2 shadow-sm shadow-indigo-200 text-sm">
                   {loading
                     ? <><Spinner /> Sending code...</>
-                    : <>Continue <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg></>}
+                    : <>Continue <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 5l7 7-7 7" /></svg></>}
                 </button>
               </form>
             ) : (
               <form onSubmit={verifyOtp} className="space-y-4">
                 {/* OTP boxes */}
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">6-digit code</label>
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="block text-sm font-bold text-gray-700">6-digit code</label>
+                    <span className={`text-xs font-bold ${countdown > 0 ? 'text-primary' : 'text-gray-400'}`}>
+                      {countdown > 0 ? `00:${countdown.toString().padStart(2, '0')}` : 'Expired'}
+                    </span>
+                  </div>
                   <OtpInput value={otp} onChange={setOtp} />
-                  <div className="flex items-center justify-between mt-2.5">
-                    <p className="text-xs text-gray-400">Code expires in 10 minutes</p>
-                    {countdown > 0
-                      ? <p className="text-xs text-gray-400">Resend in {countdown}s</p>
-                      : <button type="button" onClick={requestOtp as any}
-                          className="text-xs text-primary hover:underline font-medium">Resend code</button>}
+                  <div className="flex items-center justify-between mt-3">
+                    <p className="text-[11px] sm:text-xs text-gray-400 font-medium">Sent to {email}</p>
+                    {countdown <= 0 && (
+                      <button type="button" onClick={requestOtp as any}
+                        className="text-[11px] sm:text-xs text-primary hover:underline font-bold">Resend code</button>
+                    )}
                   </div>
                 </div>
 
                 {isNewUser && (
                   <div className="pt-2">
-                    <label className="block text-sm font-medium text-gray-700 mb-1.5">Your Full Name</label>
-                    <input
-                      type="text" value={name} onChange={e => setName(e.target.value)} required={isNewUser}
-                      placeholder="e.g. John Doe"
-                      className="w-full bg-white border border-gray-200 rounded-2xl px-4 py-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all shadow-sm"
-                    />
+                    <label className="block text-sm font-bold text-gray-700 mb-2">Your Full Name</label>
+                    <div className="relative">
+                      <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                        <svg className="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5.121 17.804A13.937 13.937 0 0112 16c2.5 0 4.847.655 6.879 1.804M15 10a3 3 0 11-6 0 3 3 0 016 0zm6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                      </div>
+                      <input
+                        type="text" value={name} onChange={e => setName(e.target.value)} required={isNewUser}
+                        placeholder="e.g. John Doe"
+                        className="w-full bg-gray-50/50 border border-gray-200 rounded-2xl pl-11 pr-4 py-3.5 text-sm font-semibold text-gray-900 focus:outline-none focus:border-primary focus:ring-4 focus:ring-primary/10 transition-all placeholder:text-gray-400 placeholder:font-normal"
+                      />
+                    </div>
                   </div>
                 )}
 
                 <button type="submit" disabled={loading || otp.length < 6 || (isNewUser && !name.trim())}
-                  className="w-full bg-primary hover:bg-primary-dark active:bg-indigo-800 text-white font-semibold py-3.5 rounded-2xl transition-all disabled:opacity-60 flex items-center justify-center gap-2 shadow-sm shadow-indigo-200 text-sm">
+                  className="w-full bg-primary hover:bg-primary-dark active:bg-indigo-800 text-white font-bold py-4 rounded-2xl transition-all disabled:opacity-60 flex items-center justify-center gap-2 shadow-sm shadow-indigo-200 text-sm mt-2">
                   {loading ? <><Spinner /> Verifying...</> : 'Verify & Sign In'}
                 </button>
                 <button type="button" onClick={() => { setStep('email'); setOtp(''); setError(''); setCountdown(0); }}
@@ -223,27 +268,30 @@ export default function LoginPage() {
               </form>
             )}
 
-            {/* Divider */}
-            <div className="flex items-center gap-3 my-5 sm:my-6">
-              <div className="flex-1 h-px bg-gray-200" />
-              <span className="text-xs text-gray-400">or</span>
-              <div className="flex-1 h-px bg-gray-200" />
-            </div>
+            {/* Divider and Guest browse only on email step */}
+            {step === 'email' && (
+              <>
+                <div className="flex items-center gap-3 my-5 sm:my-6">
+                  <div className="flex-1 h-px bg-gray-200" />
+                  <span className="text-xs text-gray-400">or</span>
+                  <div className="flex-1 h-px bg-gray-200" />
+                </div>
 
-            {/* Guest browse */}
-            <Link href="/products"
-              className="w-full flex items-center justify-center gap-2 border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 font-medium py-3.5 rounded-2xl text-sm transition-all shadow-sm">
-              <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
-              </svg>
-              Browse as guest
-            </Link>
+                <Link href="/products"
+                  className="w-full flex items-center justify-center gap-2 border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 font-bold py-3.5 rounded-2xl text-sm transition-all shadow-sm group">
+                  <svg className="w-4 h-4 text-gray-400 group-hover:text-primary transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+                  </svg>
+                  Browse as guest
+                </Link>
 
-            <p className="text-center text-[11px] sm:text-xs text-gray-400 mt-5 sm:mt-6">
-              By signing in, you agree to our{' '}
-              <Link href="/pages/terms" className="text-primary hover:underline">Terms</Link> and{' '}
-              <Link href="/pages/privacy" className="text-primary hover:underline">Privacy Policy</Link>
-            </p>
+                <p className="text-center text-[10px] sm:text-[11px] text-gray-400 font-medium mt-6">
+                  By signing in, you agree to our{' '}
+                  <Link href="/pages/terms" className="text-primary hover:underline">Terms</Link> and{' '}
+                  <Link href="/pages/privacy" className="text-primary hover:underline">Privacy Policy</Link>
+                </p>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -286,7 +334,7 @@ function OtpInput({ value, onChange }: { value: string; onChange: (v: string) =>
   }
 
   return (
-    <div className="flex gap-2 sm:gap-3">
+    <div className="flex gap-2 sm:gap-3 justify-center w-full">
       {inputs.map((_, i) => (
         <input
           key={i}
@@ -299,7 +347,7 @@ function OtpInput({ value, onChange }: { value: string; onChange: (v: string) =>
           onKeyDown={e => handleKeyDown(i, e)}
           onPaste={handlePaste}
           autoFocus={i === 0}
-          className="flex-1 min-w-0 h-12 sm:h-14 text-center text-lg sm:text-xl font-bold bg-white border-2 border-gray-200 rounded-2xl focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all shadow-sm"
+          className="w-11 h-11 sm:w-14 sm:h-14 shrink text-center text-lg sm:text-xl font-black bg-gray-50/50 border border-gray-200 rounded-xl sm:rounded-2xl focus:outline-none focus:border-primary focus:ring-4 focus:ring-primary/10 transition-all text-gray-900 shadow-sm"
         />
       ))}
     </div>

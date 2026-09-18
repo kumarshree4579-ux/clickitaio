@@ -1,7 +1,6 @@
 'use client';
 import { useEffect, useState, Suspense } from 'react';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
-import Header from '../../../components/Header';
 import Link from 'next/link';
 
 import { apiFetch } from '../../../lib/apiFetch';

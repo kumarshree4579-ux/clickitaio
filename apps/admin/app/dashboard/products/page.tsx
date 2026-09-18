@@ -223,7 +223,7 @@ export default function ProductsPage() {
         mrp: Number(form.mrp), sellingPrice: Number(form.sellingPrice),
         costPrice: form.costPrice ? Number(form.costPrice) : undefined,
         gst: Number(form.gst), stock: Number(form.stock), minStock: Number(form.minStock),
-        weight: form.weight ? Number(form.weight) : undefined,
+        weight: form.weight ? String(form.weight) : undefined,
         category: form.category || undefined, subCategory: form.subCategory || undefined, brand: form.brand || undefined,
         tags: form.tags ? form.tags.split(',').map((t: string) => t.trim()).filter(Boolean) : [],
       };
@@ -419,8 +419,8 @@ export default function ProductsPage() {
           <div className="mb-6">
             <h3 className="text-sm font-semibold text-gray-700 mb-3 border-b border-gray-100 pb-2">Details & Specs</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <F label="Weight (grams)">
-                <input type="number" className={inp} value={form.weight} onChange={e => setForm((f: any) => ({ ...f, weight: e.target.value }))} />
+              <F label="Weight">
+                <input type="text" className={inp} value={form.weight} onChange={e => setForm((f: any) => ({ ...f, weight: e.target.value }))} placeholder="e.g. 500g or 1.5kg" />
               </F>
               <F label="Tags (comma separated)">
                 <input className={inp} value={form.tags} onChange={e => setForm((f: any) => ({ ...f, tags: e.target.value }))} placeholder="tag1, tag2, tag3" />

@@ -50,15 +50,7 @@ export default function Header() {
     return () => document.removeEventListener('mousedown', handleClick);
   }, []);
 
-  // Lock body scroll when search suggestions are open on mobile
-  useEffect(() => {
-    if (showSuggest && window.innerWidth < 640) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
-    return () => { document.body.style.overflow = ''; };
-  }, [showSuggest]);
+  // Removed body scroll lock because overflow: hidden breaks position: sticky on mobile.
 
   const fetchSuggestions = useCallback((q: string) => {
     if (q.trim().length < 2) { setSuggestions([]); setShowSuggest(false); setSearching(false); return; }

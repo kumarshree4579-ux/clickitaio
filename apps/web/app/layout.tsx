@@ -8,6 +8,7 @@ import ProfileCompletePrompt from '../components/ProfileCompletePrompt';
 import { LocationProvider } from '../lib/LocationContext';
 import GlobalLocationPrompt from '../components/GlobalLocationPrompt';
 import RealtimeListener from '../components/RealtimeListener';
+import GlobalHeader from '../components/GlobalHeader';
 
 const geist = Geist({ variable: '--font-geist-sans', subsets: ['latin'] });
 
@@ -83,6 +84,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <LocationProvider>
           <SplashLoader />
           <ProfileCompletePrompt />
+          <GlobalHeader />
           {children}
           <Footer />
           <MobileBottomNav />

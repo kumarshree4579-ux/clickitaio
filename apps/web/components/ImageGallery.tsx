@@ -24,7 +24,7 @@ export default function ImageGallery({ images, name }: { images: any[]; name: st
       <div className="flex flex-col gap-2.5">
         {/* Main image */}
         <div
-          className="relative w-full bg-gray-50 rounded-2xl overflow-hidden border border-gray-100 cursor-pointer"
+          className="relative w-full bg-gray-50 md:rounded-2xl overflow-hidden md:border md:border-gray-100 cursor-pointer group"
           style={{ aspectRatio: '1/1' }}
           onClick={() => setZoomed(true)}
           onTouchStart={e => { touchStartX.current = e.touches[0].clientX; }}
@@ -53,10 +53,12 @@ export default function ImageGallery({ images, name }: { images: any[]; name: st
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 5l7 7-7 7" /></svg>
               </button>
               {/* Dot indicators */}
-              <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex gap-1.5 z-10">
+              <div className="absolute bottom-3 md:bottom-4 left-1/2 -translate-x-1/2 flex gap-1.5 z-10 bg-black/20 backdrop-blur-md px-2.5 py-1.5 rounded-full items-center">
                 {images.map((_, i) => (
                   <button key={i} onClick={e => { e.stopPropagation(); setActive(i); }}
-                    className={`rounded-full transition-all touch-manipulation ${i === active ? 'w-4 h-1.5 bg-primary' : 'w-1.5 h-1.5 bg-white/70'}`} />
+                    className="p-1 -m-1 touch-manipulation focus:outline-none flex items-center justify-center" aria-label={`Go to slide ${i + 1}`}>
+                    <div className={`rounded-full transition-all ${i === active ? 'w-4 h-1.5 bg-white' : 'w-1.5 h-1.5 bg-white/50 hover:bg-white/80'}`} />
+                  </button>
                 ))}
               </div>
             </>
@@ -71,7 +73,7 @@ export default function ImageGallery({ images, name }: { images: any[]; name: st
 
         {/* Thumbnails — hidden when only 1 image */}
         {images.length > 1 && (
-          <div className="flex gap-2 overflow-x-auto scrollbar-hide">
+          <div className="flex gap-2 overflow-x-auto scrollbar-hide px-3 md:px-0">
             {images.map((img: any, i: number) => (
               <button key={i} onClick={() => setActive(i)} touch-manipulation="true"
                 className={`w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden border-2 shrink-0 transition-all touch-manipulation ${
