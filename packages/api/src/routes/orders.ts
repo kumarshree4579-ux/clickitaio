@@ -54,7 +54,7 @@ router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, 
 
     const total = subtotal + shippingCharge - discount;
 
-    // Get estimated delivery time from settings here
+    // Get estimated delivery time from settings
     const settings = await StoreSettings.findOne();
     const etaMinutes = settings?.estimatedDeliveryMinutes || 45;
     const estimatedDeliveryAt = new Date(Date.now() + etaMinutes * 60 * 1000);
