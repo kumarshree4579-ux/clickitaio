@@ -36,6 +36,7 @@ if (missing.length) {
 }
 
 const app = express();
+app.set('trust proxy', 1); // Trust the first proxy to resolve express-rate-limit ERR_ERL_UNEXPECTED_X_FORWARDED_FOR error
 
 // ── CORS — restrict to known origins from env ─────
 const allowedOrigins = process.env.ALLOWED_ORIGINS!
