@@ -4,6 +4,8 @@ import Link from 'next/link';
 
 import API from '../lib/api';
 
+import FadeImage from './FadeImage';
+
 export default function HeroBanner() {
   const [banners, setBanners] = useState<any[]>([]);
   const [current, setCurrent] = useState(0);
@@ -42,17 +44,20 @@ export default function HeroBanner() {
 
   if (!banners.length) {
     return (
-      <div className="bg-gradient-to-br from-indigo-600 via-indigo-700 to-violet-800 py-10 sm:py-20 px-4 sm:px-6">
-        <div className="max-w-7xl mx-auto text-center">
-          <p className="text-indigo-200 text-[11px] sm:text-sm font-medium mb-2 sm:mb-3 uppercase tracking-wider">Welcome to Daily Basket</p>
-          <h1 className="text-2xl sm:text-5xl font-bold text-white mb-3 sm:mb-6 leading-tight">
+      <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-zinc-900 py-12 sm:py-24 px-4 sm:px-6 relative overflow-hidden">
+        {/* Subtle decorative background pattern */}
+        <div className="absolute inset-0 opacity-10 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-white via-transparent to-transparent"></div>
+        
+        <div className="max-w-7xl mx-auto text-center relative z-10">
+          <p className="text-slate-400 text-[11px] sm:text-sm font-medium mb-3 sm:mb-4 uppercase tracking-[0.2em]">Welcome to Daily Basket</p>
+          <h1 className="text-3xl sm:text-6xl font-extrabold text-white mb-4 sm:mb-6 leading-tight tracking-tight">
             Shop the Best<br />
-            <span className="text-indigo-200">Products Online</span>
+            <span className="text-slate-300 font-light">Products Online</span>
           </h1>
-          <p className="text-primary-light text-sm sm:text-lg mb-5 sm:mb-8 max-w-xl mx-auto">Discover amazing products at unbeatable prices.</p>
-          <div className="flex gap-3 justify-center flex-wrap">
-            <Link href="/products" className="bg-white text-primary font-semibold px-6 sm:px-8 py-3 rounded-xl hover:bg-primary-light transition-colors shadow-lg text-sm sm:text-base">Shop Now</Link>
-            <Link href="/products?newArrival=true" className="border-2 border-white/40 text-white font-semibold px-6 sm:px-8 py-3 rounded-xl hover:bg-white/10 transition-colors text-sm sm:text-base">New Arrivals</Link>
+          <p className="text-slate-400 text-sm sm:text-lg mb-6 sm:mb-10 max-w-xl mx-auto font-light leading-relaxed">Discover amazing products at unbeatable prices, carefully curated just for you.</p>
+          <div className="flex gap-3 sm:gap-4 justify-center flex-wrap">
+            <Link href="/products" className="bg-white text-slate-900 font-bold px-8 sm:px-10 py-3.5 sm:py-4 rounded-xl hover:bg-slate-100 transition-colors shadow-xl text-sm sm:text-base">Shop Now</Link>
+            <Link href="/products?newArrival=true" className="border-2 border-white/20 text-white font-bold px-8 sm:px-10 py-3.5 sm:py-4 rounded-xl hover:bg-white/10 transition-colors text-sm sm:text-base backdrop-blur-sm">New Arrivals</Link>
           </div>
         </div>
       </div>
@@ -73,7 +78,7 @@ export default function HeroBanner() {
         {banners.map((banner, i) => (
           <div key={banner._id}
             className={`absolute inset-0 transition-opacity duration-700 ${i === current ? 'opacity-100 z-10' : 'opacity-0 z-0'}`}>
-            <img
+            <FadeImage
               src={banner.image}
               alt={banner.title}
               className="w-full h-full object-cover"
