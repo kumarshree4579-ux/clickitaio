@@ -63,9 +63,9 @@ input, textarea, select {
 
 /* Scrollbar */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: #f1f5f9; }
-::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+::-webkit-scrollbar-track { background: #f3f4f6; } /* gray-100 */
+::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 3px; } /* gray-300 */
+::-webkit-scrollbar-thumb:hover { background: #9ca3af; } /* gray-400 */
 
 /* Hide scrollbar on mobile */
 @media (max-width: 640px) {

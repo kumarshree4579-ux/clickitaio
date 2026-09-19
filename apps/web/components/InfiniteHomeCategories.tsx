@@ -69,7 +69,7 @@ export default function InfiniteHomeCategories({ initialCategories }: { initialC
       {/* Infinite Scroll trigger */}
       {hasMore && (
         <div ref={loaderRef} className="h-20 flex items-center justify-center">
-          <div className="animate-spin w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full" />
+          <div className="animate-spin w-8 h-8 border-4 border-slate-300 border-t-slate-600 rounded-full" />
         </div>
       )}
     </div>
