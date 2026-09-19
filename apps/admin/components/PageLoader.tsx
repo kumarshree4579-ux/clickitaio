@@ -12,7 +12,7 @@ export default function PageLoader() {
   const [progress, setProgress] = useState(0);
 
   useEffect(() => {
-    // When pathname changes, briefly show loader then hide
+    // When pathname changes, briefly show loader then hide page
     setLoading(true);
     setProgress(30);
 
