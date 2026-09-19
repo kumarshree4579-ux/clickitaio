@@ -8,6 +8,12 @@ const nextConfig: NextConfig = {
       { protocol: 'https', hostname: 'plus.unsplash.com' },
     ],
   },
+  experimental: {
+    staleTimes: {
+      dynamic: 60, // Cache dynamic routes (like /products with search params) for 60 seconds
+      static: 180, // Cache static routes for 3 minutes
+    },
+  },
   async rewrites() {
     return [
       {
