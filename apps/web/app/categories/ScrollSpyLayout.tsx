@@ -6,9 +6,26 @@ import API from '../../lib/api';
 import ProductCard from '../../components/ProductCard';
 
 function CategorySpySection({ category, onVisible }: { category: any, onVisible: (id: string) => void }) {
-  const [products, setProducts] = useState<any[]>([]);
+  const [products, setProducts] = useState<any[]>(() => {
+    if (typeof window !== 'undefined') {
+      const cached = sessionStorage.getItem(`cat-spy-${category._id}`);
+      if (cached) {
+        try { return JSON.parse(cached); } catch(e) {}
+      }
+    }
+    return [];
+  });
   const [loading, setLoading] = useState(false);
-  const [hasFetched, setHasFetched] = useState(false);
+  const [hasFetched, setHasFetched] = useState(() => {
+    if (typeof window !== 'undefined' && sessionStorage.getItem(`cat-spy-${category._id}`)) return true;
+    return false;
+  });
+
+  useEffect(() => {
+    if (products.length > 0) {
+      sessionStorage.setItem(`cat-spy-${category._id}`, JSON.stringify(products));
+    }
+  }, [products, category._id]);
   const sectionRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -74,6 +91,30 @@ function CategorySpySection({ category, onVisible }: { category: any, onVisible:
 export default function ScrollSpyLayout({ categories }: { categories: any[] }) {
   const [activeId, setActiveId] = useState<string>(categories[0]?._id || '');
   const rightPaneRef = useRef<HTMLDivElement>(null);
+  
+  useEffect(() => {
+    const pane = rightPaneRef.current;
+    if (!pane) return;
+
+    // Restore scroll position
+    const savedScroll = sessionStorage.getItem('cat-spy-scroll');
+    if (savedScroll) {
+      setTimeout(() => {
+        if (rightPaneRef.current) rightPaneRef.current.scrollTop = parseInt(savedScroll, 10);
+      }, 50);
+    }
+
+    let timeout: any;
+    const handleScroll = () => {
+      if (timeout) clearTimeout(timeout);
+      timeout = setTimeout(() => {
+        sessionStorage.setItem('cat-spy-scroll', pane.scrollTop.toString());
+      }, 100);
+    };
+
+    pane.addEventListener('scroll', handleScroll, { passive: true });
+    return () => pane.removeEventListener('scroll', handleScroll);
+  }, []);
   
   const scrollToCategory = (id: string) => {
     setActiveId(id);
