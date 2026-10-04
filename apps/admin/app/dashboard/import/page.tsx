@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { processAndUpload, UploadProgress } from '../../../lib/imageProcessor';
 import * as XLSX from 'xlsx';
 
-const API = process.env.NEXT_PUBLIC_API_URL;
+const API = process.env.API_URL;
 const token = () => localStorage.getItem('token') || '';
 
 export default function ImportPage() {

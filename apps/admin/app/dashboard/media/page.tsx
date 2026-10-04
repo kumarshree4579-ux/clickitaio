@@ -2,7 +2,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { apiFetch } from '../../../lib/apiFetch';
 
-const API = process.env.NEXT_PUBLIC_API_URL;
+const API = process.env.API_URL;
 
 type Filter = 'all' | 'unlinked' | 'linked' | 'multi';
 

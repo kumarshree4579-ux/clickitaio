@@ -13,7 +13,7 @@ export default function RealtimeListener() {
       if (!token) return;
 
       // Build full SSE URL — must be absolute for EventSource
-      const baseUrl = process.env.NEXT_PUBLIC_API_URL || '';
+      const baseUrl = process.env.API_URL || '';
       let sseUrl: string;
 
       if (baseUrl.startsWith('http')) {

@@ -1,7 +1,7 @@
 import { MetadataRoute } from 'next';
 
-const BASE = process.env.NEXT_PUBLIC_SITE_URL!;
-const API = process.env.NEXT_PUBLIC_API_URL!;
+const BASE = process.env.SITE_URL!;
+const API = process.env.API_URL!;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes: MetadataRoute.Sitemap = [

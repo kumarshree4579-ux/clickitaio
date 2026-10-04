@@ -3,7 +3,7 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import ReactCrop, { Crop, PixelCrop, centerCrop, makeAspectCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 
-const API = process.env.NEXT_PUBLIC_API_URL;
+const API = process.env.API_URL;
 const token = () => localStorage.getItem('token') || '';
 
 // Mockup Component for Live Preview

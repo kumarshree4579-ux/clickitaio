@@ -5,7 +5,7 @@ import PageLoader from '../../components/PageLoader';
 import ImageGuidePanel from '../../components/ImageGuide';
 import { apiFetch } from '../../lib/apiFetch';
 
-const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
+const API = process.env.API_URL || 'http://localhost:4000/api';
 const token = () => typeof window !== 'undefined' ? localStorage.getItem('token') : null;
 
 interface IncomingOrder {

@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef } from 'react';
 
-const API = process.env.NEXT_PUBLIC_API_URL;
+const API = process.env.API_URL;
 
 type SSEEventHandler = (data: any) => void;
 
