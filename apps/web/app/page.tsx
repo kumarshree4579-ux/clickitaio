@@ -11,10 +11,10 @@ async function getData() {
   try {
     const signal = AbortSignal.timeout(3000);
     const [featuredRes, newRes, bestRes, catsRes, settingsRes] = await Promise.all([
-      fetch(`${API}/products?limit=8&status=active&featured=true`, { cache: 'no-store', signal }),
-      fetch(`${API}/products?limit=8&status=active&newArrival=true`, { cache: 'no-store', signal }),
-      fetch(`${API}/products?limit=4&status=active&bestSeller=true`, { cache: 'no-store', signal }),
-      fetch(`${API}/categories?limit=3&page=1&parent=null`, { cache: 'no-store', signal }),
+      fetch(`${API}/products?limit=8&status=active&featured=true`, { next: { revalidate: 60 }, signal }),
+      fetch(`${API}/products?limit=8&status=active&newArrival=true`, { next: { revalidate: 60 }, signal }),
+      fetch(`${API}/products?limit=4&status=active&bestSeller=true`, { next: { revalidate: 60 }, signal }),
+      fetch(`${API}/categories?limit=3&page=1&parent=null`, { next: { revalidate: 60 }, signal }),
       fetch(`${API}/settings/public`, { next: { revalidate: 300 }, signal }),
     ]);
     const [featured, newArrivals, bestSellers, categories, settings] = await Promise.all([
@@ -22,7 +22,7 @@ async function getData() {
     ]);
     let featuredItems = featured.items || [];
     if (!featuredItems.length) {
-      const fallback = await fetch(`${API}/products?limit=8&status=active`, { cache: 'no-store', signal }).then(r => r.json());
+      const fallback = await fetch(`${API}/products?limit=8&status=active`, { next: { revalidate: 60 }, signal }).then(r => r.json());
       featuredItems = fallback.items || [];
     }
     return {

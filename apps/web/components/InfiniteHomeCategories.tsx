@@ -4,8 +4,32 @@ import { useState, useEffect, useRef } from 'react';
 import CategorySection from './CategorySection';
 
 export default function InfiniteHomeCategories({ initialCategories }: { initialCategories: any[] }) {
-  const [categories, setCategories] = useState<any[]>(initialCategories);
-  const [page, setPage] = useState(2);
+  const [categories, setCategories] = useState<any[]>(() => {
+    if (typeof window !== 'undefined') {
+      const cached = sessionStorage.getItem('home-infinite-cats');
+      if (cached) {
+        try {
+          const parsed = JSON.parse(cached);
+          if (parsed && parsed.length >= initialCategories.length) return parsed;
+        } catch (e) {}
+      }
+    }
+    return initialCategories;
+  });
+  
+  const [page, setPage] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const cached = sessionStorage.getItem('home-infinite-page');
+      if (cached) return parseInt(cached, 10);
+    }
+    return 2;
+  });
+  
+  useEffect(() => {
+    sessionStorage.setItem('home-infinite-cats', JSON.stringify(categories));
+    sessionStorage.setItem('home-infinite-page', page.toString());
+  }, [categories, page]);
+
   const [hasMore, setHasMore] = useState(true); // Assuming there's more if we got some initially
   const [loading, setLoading] = useState(false);
   const loaderRef = useRef<HTMLDivElement>(null);

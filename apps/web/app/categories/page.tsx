@@ -5,7 +5,7 @@ import ScrollSpyLayout from './ScrollSpyLayout';
 async function getCategories() {
   try {
     const res = await fetch(`${API}/categories`, {
-      cache: 'no-store',
+      next: { revalidate: 60 },
       signal: AbortSignal.timeout(8000)
     });
     if (!res.ok) return [];
