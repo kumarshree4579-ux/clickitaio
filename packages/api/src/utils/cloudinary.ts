@@ -2,7 +2,7 @@ import { v2 as cloudinary } from 'cloudinary';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const streamifier = require('streamifier') as { createReadStream: (buf: Buffer) => NodeJS.ReadableStream };
 
-function configureCloudinary() {
+(function configureCloudinary() {
   const url = process.env.CLOUDINARY_URL;
   if (url) {
     const match = url.match(/cloudinary:\/\/(\w+):([^@]+)@(.+)/);
@@ -18,10 +18,9 @@ function configureCloudinary() {
       api_secret: process.env.CLOUDINARY_API_SECRET,
     });
   }
-}
+})();
 
 export async function uploadBufferToCloudinary(buffer: Buffer, folder?: string) {
-  configureCloudinary();
   return new Promise<{ url: string; public_id: string }>((resolve, reject) => {
     const uploadStream = cloudinary.uploader.upload_stream({ folder }, (error, result) => {
       if (error) return reject(error);
@@ -33,6 +32,5 @@ export async function uploadBufferToCloudinary(buffer: Buffer, folder?: string) 
 }
 
 export async function deleteFromCloudinary(publicId: string): Promise<void> {
-  configureCloudinary();
   await cloudinary.uploader.destroy(publicId);
 }

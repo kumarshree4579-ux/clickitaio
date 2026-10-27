@@ -1,8 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import crypto from 'crypto';
-import { uploadBufferToCloudinary } from '../utils/cloudinary';
-import { deleteFromCloudinary } from '../utils/cloudinary';
+import { uploadBufferToCloudinary, deleteFromCloudinary } from '../utils/cloudinary';
 import { requireAuth, AuthedRequest, requireAdmin } from '../middleware/auth';
 import { Media } from '../models/media';
 import { Product } from '../models/product';

@@ -6,6 +6,27 @@ import { requireAuth, requireAdmin, AuthedRequest } from '../middleware/auth';
 
 const router = Router();
 
+async function buildUrlCountMap(mediaUrls: string[]): Promise<Record<string, number>> {
+  const linkedProducts = await Product.find(
+    { 'images.url': { $in: mediaUrls } },
+    { 'images.url': 1 }
+  ).lean();
+  const map: Record<string, number> = {};
+  for (const p of linkedProducts) {
+    for (const img of p.images) {
+      map[img.url] = (map[img.url] || 0) + 1;
+    }
+  }
+  return map;
+}
+
+function applyLinkFilter<T extends { url: string; linkCount: number }>(items: T[], filter: string): T[] {
+  if (filter === 'unlinked') return items.filter(m => m.linkCount === 0);
+  if (filter === 'linked') return items.filter(m => m.linkCount > 0);
+  if (filter === 'multi') return items.filter(m => m.linkCount > 1);
+  return items;
+}
+
 // ─── GET /media — paginated list with filters ───
 router.get('/', requireAuth, requireAdmin, async (req: AuthedRequest, res: Response) => {
   try {
@@ -14,61 +35,23 @@ router.get('/', requireAuth, requireAdmin, async (req: AuthedRequest, res: Respo
     const lim = parseInt(limit);
 
     const query: any = {};
-    if (q) {
-      query.originalName = { $regex: q, $options: 'i' };
-    }
+    if (q) query.originalName = { $regex: q, $options: 'i' };
 
-    // Get all media matching query
     const [items, total] = await Promise.all([
       Media.find(query).sort({ createdAt: -1 }).skip(skip).limit(lim).lean(),
       Media.countDocuments(query),
     ]);
 
-    // If filter requires link status, cross-reference with products
-    if (filter !== 'all') {
-      const mediaUrls = items.map(m => m.url);
-      const linkedProducts = await Product.find(
-        { 'images.url': { $in: mediaUrls } },
-        { 'images.url': 1 }
-      ).lean();
-
-      // Build a map of url → count
-      const urlCountMap: Record<string, number> = {};
-      for (const p of linkedProducts) {
-        for (const img of p.images) {
-          urlCountMap[img.url] = (urlCountMap[img.url] || 0) + 1;
-        }
-      }
-
-      // Attach link count to items
-      const enriched = items.map(m => ({
-        ...m,
-        linkCount: urlCountMap[m.url] || 0,
-      }));
-
-      let filtered = enriched;
-      if (filter === 'unlinked') filtered = enriched.filter(m => m.linkCount === 0);
-      else if (filter === 'linked') filtered = enriched.filter(m => m.linkCount > 0);
-      else if (filter === 'multi') filtered = enriched.filter(m => m.linkCount > 1);
-
-      return res.json({ items: filtered, total: filtered.length, page: parseInt(page), limit: lim });
-    }
-
-    // For 'all' filter, still attach link counts
-    const mediaUrls = items.map(m => m.url);
-    const linkedProducts = await Product.find(
-      { 'images.url': { $in: mediaUrls } },
-      { 'images.url': 1 }
-    ).lean();
-    const urlCountMap: Record<string, number> = {};
-    for (const p of linkedProducts) {
-      for (const img of p.images) {
-        urlCountMap[img.url] = (urlCountMap[img.url] || 0) + 1;
-      }
-    }
+    const urlCountMap = await buildUrlCountMap(items.map(m => m.url));
     const enriched = items.map(m => ({ ...m, linkCount: urlCountMap[m.url] || 0 }));
+    const filtered = filter === 'all' ? enriched : applyLinkFilter(enriched, filter);
 
-    return res.json({ items: enriched, total, page: parseInt(page), limit: lim });
+    return res.json({
+      items: filtered,
+      total: filter === 'all' ? total : filtered.length,
+      page: parseInt(page),
+      limit: lim,
+    });
   } catch (err) {
     console.error('media list error', err);
     return res.status(500).json({ error: 'Failed to fetch media' });
@@ -81,41 +64,17 @@ router.get('/ids', requireAuth, requireAdmin, async (req: AuthedRequest, res: Re
     const { filter = 'all', q = '' } = req.query as any;
 
     const query: any = {};
-    if (q) {
-      query.originalName = { $regex: q, $options: 'i' };
-    }
+    if (q) query.originalName = { $regex: q, $options: 'i' };
 
-    // Get all media matching query
     const items = await Media.find(query).select('_id url').lean();
 
-    if (filter !== 'all') {
-      const mediaUrls = items.map(m => m.url);
-      const linkedProducts = await Product.find(
-        { 'images.url': { $in: mediaUrls } },
-        { 'images.url': 1 }
-      ).lean();
+    if (filter === 'all') return res.json({ ids: items.map(m => m._id) });
 
-      const urlCountMap: Record<string, number> = {};
-      for (const p of linkedProducts) {
-        for (const img of p.images) {
-          urlCountMap[img.url] = (urlCountMap[img.url] || 0) + 1;
-        }
-      }
+    const urlCountMap = await buildUrlCountMap(items.map(m => m.url));
+    const enriched = items.map(m => ({ ...m, linkCount: urlCountMap[m.url] || 0 }));
+    const filtered = applyLinkFilter(enriched, filter);
 
-      const enriched = items.map(m => ({
-        ...m,
-        linkCount: urlCountMap[m.url] || 0,
-      }));
-
-      let filtered = enriched;
-      if (filter === 'unlinked') filtered = enriched.filter(m => m.linkCount === 0);
-      else if (filter === 'linked') filtered = enriched.filter(m => m.linkCount > 0);
-      else if (filter === 'multi') filtered = enriched.filter(m => m.linkCount > 1);
-
-      return res.json({ ids: filtered.map(m => m._id) });
-    }
-
-    return res.json({ ids: items.map(m => m._id) });
+    return res.json({ ids: filtered.map(m => m._id) });
   } catch (err) {
     console.error('media ids error', err);
     return res.status(500).json({ error: 'Failed to fetch media ids' });
@@ -134,7 +93,7 @@ router.get('/:id/products', requireAuth, requireAdmin, async (req: AuthedRequest
     ).lean();
 
     return res.json(products);
-  } catch (err) {
+  } catch {
     return res.status(500).json({ error: 'Failed to fetch linked products' });
   }
 });
@@ -149,7 +108,7 @@ router.delete('/:id', requireAuth, requireAdmin, async (req: AuthedRequest, res:
     await Media.findByIdAndDelete(media._id);
 
     return res.json({ success: true });
-  } catch (err) {
+  } catch {
     return res.status(500).json({ error: 'Delete failed' });
   }
 });

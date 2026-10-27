@@ -66,8 +66,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
   const themeStyles = settings?.appTheme ? {
     '--theme-primary': settings.appTheme.primaryColor || '#4f46e5',
-    '--theme-primary-dark': settings.appTheme.primaryColor || '#4338ca', // Can add color mixing logic later, fallback to primary for now
-    '--theme-primary-light': settings.appTheme.primaryColor ? `${settings.appTheme.primaryColor}20` : '#eef2ff', // 20 hex is ~12% opacity
+    '--theme-primary-dark': settings.appTheme.primaryColor || '#4338ca',
+    '--theme-primary-light': settings.appTheme.primaryColor ? `${settings.appTheme.primaryColor}20` : '#eef2ff',
     '--theme-secondary': settings.appTheme.secondaryColor || '#7c3aed',
     '--bg-image': settings.backgroundImage ? `url(${settings.backgroundImage})` : 'none',
   } as React.CSSProperties : {

@@ -10,15 +10,14 @@ import API from '../lib/api';
 async function getData() {
   try {
     const signal = AbortSignal.timeout(3000);
-    const [featuredRes, newRes, bestRes, catsRes, settingsRes] = await Promise.all([
+    const [featuredRes, newRes, bestRes, catsRes] = await Promise.all([
       fetch(`${API}/products?limit=8&status=active&featured=true`, { next: { revalidate: 60 }, signal }),
       fetch(`${API}/products?limit=8&status=active&newArrival=true`, { next: { revalidate: 60 }, signal }),
       fetch(`${API}/products?limit=4&status=active&bestSeller=true`, { next: { revalidate: 60 }, signal }),
       fetch(`${API}/categories?limit=3&page=1&parent=null`, { next: { revalidate: 60 }, signal }),
-      fetch(`${API}/settings/public`, { next: { revalidate: 300 }, signal }),
     ]);
-    const [featured, newArrivals, bestSellers, categories, settings] = await Promise.all([
-      featuredRes.json(), newRes.json(), bestRes.json(), catsRes.json(), settingsRes.json(),
+    const [featured, newArrivals, bestSellers, categories] = await Promise.all([
+      featuredRes.json(), newRes.json(), bestRes.json(), catsRes.json(),
     ]);
     let featuredItems = featured.items || [];
     if (!featuredItems.length) {
@@ -29,7 +28,7 @@ async function getData() {
       featured: featuredItems,
       newArrivals: newArrivals.items || [],
       bestSellers: bestSellers.items || [],
-      categories: (categories || []), // We used parent=null in query, so these are all main categories
+      categories: (categories || []),
     };
   } catch {
     return { featured: [], newArrivals: [], bestSellers: [], categories: [], failed: true };

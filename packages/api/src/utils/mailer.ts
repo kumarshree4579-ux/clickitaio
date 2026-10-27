@@ -3,17 +3,15 @@ import { Resend } from 'resend';
 const FROM = process.env.FROM_EMAIL || 'onboarding@resend.dev';
 const STORE_NAME = 'Ecom Store';
 
-function getClient() {
-  return new Resend(process.env.RESEND_API_KEY);
-}
+const client = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
 async function send(to: string, subject: string, html: string) {
-  if (!process.env.RESEND_API_KEY) {
+  if (!client) {
     console.log(`[DEV EMAIL] To: ${to} | Subject: ${subject}`);
     return;
   }
   try {
-    const { error } = await getClient().emails.send({ from: FROM, to, subject, html });
+    const { error } = await client.emails.send({ from: FROM, to, subject, html });
     if (error) console.error('Resend error', error);
   } catch (err) {
     console.error('Resend error', err);
@@ -21,7 +19,7 @@ async function send(to: string, subject: string, html: string) {
 }
 
 export async function sendOtpEmail(email: string, otp: string) {
-  if (!process.env.RESEND_API_KEY) {
+  if (!client) {
     console.log(`[DEV OTP] ${email}: ${otp}`);
     return;
   }

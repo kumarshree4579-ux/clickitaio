@@ -6,11 +6,12 @@ import { User } from '../models/user';
 import { Session } from '../models/session';
 import { sendOtpEmail } from '../utils/mailer';
 import { signAccessToken, signRefreshToken, verifyRefreshToken, verifyAccessToken } from '../utils/jwt';
-import { sanitizeLog } from '../utils/sanitize';
 import { validate, LoginSchema, OtpRequestSchema, OtpVerifySchema } from '../utils/validation';
+import { requireAuth, requireRole, AuthedRequest } from '../middleware/auth';
 
 const router = Router();
 const OTP_TTL = 10 * 60 * 1000;
+const SESSION_TTL = 7 * 24 * 60 * 60 * 1000;
 
 const otpLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5, message: { error: 'Too many OTP requests. Try again in 15 minutes.' }, standardHeaders: true, legacyHeaders: false });
 const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, message: { error: 'Too many login attempts. Try again in 15 minutes.' }, standardHeaders: true, legacyHeaders: false });
@@ -27,14 +28,12 @@ router.post('/request-otp', otpLimiter, validate(OtpRequestSchema), async (req: 
     const normalizedEmail = email.toLowerCase().trim();
     await OTP.create({ email: normalizedEmail, hashedOtp, expiresAt: new Date(Date.now() + OTP_TTL), used: false });
     await sendOtpEmail(normalizedEmail, otp);
-    console.log(`OTP requested for: ${sanitizeLog(normalizedEmail)}`);
     existingUser = await User.findOne({ email: normalizedEmail });
   } else if (mobile) {
     const normalizedMobile = mobile.trim();
     await OTP.create({ mobile: normalizedMobile, hashedOtp, expiresAt: new Date(Date.now() + OTP_TTL), used: false });
     const { sendOtpSms } = await import('../utils/sms');
     await sendOtpSms(normalizedMobile, otp);
-    console.log(`OTP requested for: ${sanitizeLog(normalizedMobile)}`);
     existingUser = await User.findOne({ mobile: normalizedMobile });
   }
   
@@ -81,7 +80,7 @@ router.post('/verify-otp', otpLimiter, validate(OtpVerifySchema), async (req: Re
     refreshToken,
     userAgent: req.headers['user-agent'] || 'Unknown Device',
     ip: req.ip || req.connection.remoteAddress || 'Unknown IP',
-    expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 days
+    expiresAt: new Date(Date.now() + SESSION_TTL)
   });
 
   return res.json({ accessToken, refreshToken, user: { id: user._id, email: user.email, role: user.role, name: user.name, mobile: user.mobile } });
@@ -103,7 +102,7 @@ router.post('/login', loginLimiter, validate(LoginSchema), async (req: Request, 
     refreshToken,
     userAgent: req.headers['user-agent'] || 'Unknown Device',
     ip: req.ip || req.connection.remoteAddress || 'Unknown IP',
-    expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+    expiresAt: new Date(Date.now() + SESSION_TTL)
   });
 
   return res.json({ accessToken, refreshToken, user: { id: user._id, email: user.email, role: user.role, name: user.name, mobile: user.mobile } });
@@ -191,26 +190,16 @@ router.delete('/sessions/:id', async (req: Request, res: Response) => {
 });
 
 // GET /auth/customers — admin only
-router.get('/customers', async (req: Request, res: Response) => {
-  const header = req.headers.authorization;
-  if (!header?.startsWith('Bearer ')) return res.status(401).json({ error: 'Unauthorized' });
-  try {
-    const { verifyAccessToken: vat } = await import('../utils/jwt');
-    const payload = vat(header.slice(7)) as any;
-    const admin = await User.findById(payload.sub).select('role isActive');
-    if (!admin || !admin.isActive || admin.role !== 'super_admin') return res.status(403).json({ error: 'Forbidden' });
-    const { page = '1', limit = '20', q } = req.query as any;
-    const skip = (parseInt(page) - 1) * parseInt(limit);
-    const filter: any = { role: 'customer' };
-    if (q) filter.$or = [{ email: { $regex: q, $options: 'i' } }, { name: { $regex: q, $options: 'i' } }];
-    const [items, total] = await Promise.all([
-      User.find(filter).select('name email isActive createdAt').sort({ createdAt: -1 }).skip(skip).limit(parseInt(limit)),
-      User.countDocuments(filter),
-    ]);
-    return res.json({ items, total });
-  } catch {
-    return res.status(401).json({ error: 'Invalid token' });
-  }
+router.get('/customers', requireAuth, requireRole('super_admin'), async (req: AuthedRequest, res: Response) => {
+  const { page = '1', limit = '20', q } = req.query as any;
+  const skip = (parseInt(page) - 1) * parseInt(limit);
+  const filter: any = { role: 'customer' };
+  if (q) filter.$or = [{ email: { $regex: q, $options: 'i' } }, { name: { $regex: q, $options: 'i' } }];
+  const [items, total] = await Promise.all([
+    User.find(filter).select('name email isActive createdAt').sort({ createdAt: -1 }).skip(skip).limit(parseInt(limit)),
+    User.countDocuments(filter),
+  ]);
+  return res.json({ items, total });
 });
 
 export default router;
