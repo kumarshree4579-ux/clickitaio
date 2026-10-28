@@ -20,18 +20,21 @@ async function getProduct(id: string) {
   } catch { return null; }
 }
 
-async function getReviewCount(id: string) {
+async function getReviewStats(id: string): Promise<{ avg: number; count: number }> {
   try {
-    const res = await fetch(`${API}/reviews?product=${id}&status=approved&limit=1`, { cache: 'no-store' });
-    const d = await res.json();
-    return d.total || 0;
-  } catch { return 0; }
+    const res = await fetch(`${API}/reviews/stats?productIds=${id}`, { cache: 'no-store' });
+    if (!res.ok) return { avg: 0, count: 0 };
+    const data: { productId: string; avg: number; count: number }[] = await res.json();
+    const stat = data.find(s => s.productId === id);
+    return stat ? { avg: stat.avg, count: stat.count } : { avg: 0, count: 0 };
+  } catch { return { avg: 0, count: 0 }; }
 }
 
 export default async function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [product, reviewCount] = await Promise.all([getProduct(id), getReviewCount(id)]);
+  const [product, reviewStats] = await Promise.all([getProduct(id), getReviewStats(id)]);
   if (!product) notFound();
+  const { avg: reviewAvg, count: reviewCount } = reviewStats;
 
   const discount = product.mrp > product.sellingPrice
     ? Math.round(((product.mrp - product.sellingPrice) / product.mrp) * 100) : 0;
@@ -97,8 +100,9 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                   <p className="text-[11px] text-gray-400">SKU: {product.sku}</p>
                   {reviewCount > 0 && (
                     <a href="#reviews" className="flex items-center gap-1 text-[11px] text-amber-500 hover:text-amber-600">
-                      {'★'.repeat(5)}
-                      <span className="text-gray-400 ml-0.5">({reviewCount})</span>
+                      {'★'.repeat(Math.round(reviewAvg))}
+                      {'☆'.repeat(5 - Math.round(reviewAvg))}
+                      <span className="text-gray-400 ml-0.5">{reviewAvg.toFixed(1)} ({reviewCount})</span>
                     </a>
                   )}
                 </div>

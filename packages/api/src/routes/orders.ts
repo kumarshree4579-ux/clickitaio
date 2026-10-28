@@ -101,7 +101,6 @@ router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, 
 
     return res.status(201).json({ order });
   } catch (err: any) {
-    console.error('create order error', err);
     return res.status(500).json({ error: err.message || 'Server error' });
   }
 });
@@ -120,15 +119,14 @@ router.post('/verify-payment', requireAuth, async (req: AuthedRequest, res: Resp
     // Broadcast new order to admins now that payment is confirmed
     sse.broadcastToAdmins('new_order', order);
     // Deduct stock now that payment is confirmed
-    const pendingOrder = await Order.findById(orderId);
-    if (pendingOrder) {
-      for (const item of pendingOrder.items) {
+    if (order) {
+      for (const item of order.items) {
         const prod = await Product.findById(item.product);
         if (prod) {
           const before = prod.stock;
           const after = Math.max(0, before - item.qty);
           await Product.findByIdAndUpdate(item.product, { stock: after });
-          await StockMovement.create({ product: item.product, type: 'sale', qty: -item.qty, before, after, reference: pendingOrder.orderNumber, createdBy: pendingOrder.customer });
+          await StockMovement.create({ product: item.product, type: 'sale', qty: -item.qty, before, after, reference: order.orderNumber, createdBy: order.customer });
         }
       }
     }

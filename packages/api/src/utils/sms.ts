@@ -17,9 +17,7 @@ export async function sendOtpSms(mobile: string, otp: string) {
   url.searchParams.append('templateid', templateId);
 
   try {
-    const response = await fetch(url.toString());
-    const data = await response.text();
-    console.log(`SMS sent to ${mobile}. Response: ${data}`);
+    await fetch(url.toString());
   } catch (error) {
     console.error('Error sending SMS via smsfortius:', error);
   }

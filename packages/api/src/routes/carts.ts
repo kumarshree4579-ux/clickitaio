@@ -40,7 +40,6 @@ router.post('/sync', async (req, res) => {
 
     res.json(cart);
   } catch (error: any) {
-    console.error('Cart sync error:', error);
     res.status(500).json({ error: error.message });
   }
 });

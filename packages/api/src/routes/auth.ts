@@ -5,7 +5,7 @@ import { OTP } from '../models/otp';
 import { User } from '../models/user';
 import { Session } from '../models/session';
 import { sendOtpEmail } from '../utils/mailer';
-import { signAccessToken, signRefreshToken, verifyRefreshToken, verifyAccessToken } from '../utils/jwt';
+import { signAccessToken, signRefreshToken, verifyRefreshToken } from '../utils/jwt';
 import { validate, LoginSchema, OtpRequestSchema, OtpVerifySchema } from '../utils/validation';
 import { requireAuth, requireRole, AuthedRequest } from '../middleware/auth';
 
@@ -130,27 +130,17 @@ router.post('/refresh', async (req: Request, res: Response) => {
 });
 
 // GET /auth/me — get current user from token
-router.get('/me', async (req: Request, res: Response) => {
-  const header = req.headers.authorization;
-  if (!header?.startsWith('Bearer ')) return res.status(401).json({ error: 'Unauthorized' });
-  try {
-    const payload = verifyAccessToken(header.slice(7)) as any;
-    const user = await User.findById(payload.sub).select('name email mobile role isActive');
-    if (!user || !user.isActive) return res.status(401).json({ error: 'Unauthorized' });
-    return res.json({ id: user._id, name: user.name, email: user.email, mobile: user.mobile, role: user.role });
-  } catch {
-    return res.status(401).json({ error: 'Invalid token' });
-  }
+router.get('/me', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const user = await User.findById(req.user!.sub).select('name email mobile role isActive');
+  if (!user || !user.isActive) return res.status(401).json({ error: 'Unauthorized' });
+  return res.json({ id: user._id, name: user.name, email: user.email, mobile: user.mobile, role: user.role });
 });
 
 // PUT /auth/me — update current user profile
-router.put('/me', async (req: Request, res: Response) => {
-  const header = req.headers.authorization;
-  if (!header?.startsWith('Bearer ')) return res.status(401).json({ error: 'Unauthorized' });
+router.put('/me', requireAuth, async (req: AuthedRequest, res: Response) => {
   try {
-    const payload = verifyAccessToken(header.slice(7)) as any;
     const { name, mobile } = req.body;
-    const user = await User.findByIdAndUpdate(payload.sub, {
+    const user = await User.findByIdAndUpdate(req.user!.sub, {
       $set: {
         ...(name !== undefined && { name }),
         ...(mobile !== undefined && { mobile }),
@@ -159,34 +149,20 @@ router.put('/me', async (req: Request, res: Response) => {
     if (!user || !user.isActive) return res.status(401).json({ error: 'Unauthorized' });
     return res.json({ id: user._id, name: user.name, email: user.email, mobile: user.mobile, role: user.role });
   } catch {
-    return res.status(401).json({ error: 'Invalid token or update failed' });
+    return res.status(500).json({ error: 'Update failed' });
   }
 });
 
 // GET /auth/sessions — list active sessions for current user
-router.get('/sessions', async (req: Request, res: Response) => {
-  const header = req.headers.authorization;
-  if (!header?.startsWith('Bearer ')) return res.status(401).json({ error: 'Unauthorized' });
-  try {
-    const payload = verifyAccessToken(header.slice(7)) as any;
-    const sessions = await Session.find({ user: payload.sub }).sort({ lastActive: -1 }).select('userAgent ip lastActive createdAt');
-    return res.json(sessions);
-  } catch {
-    return res.status(401).json({ error: 'Invalid token' });
-  }
+router.get('/sessions', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const sessions = await Session.find({ user: req.user!.sub }).sort({ lastActive: -1 }).select('userAgent ip lastActive createdAt');
+  return res.json(sessions);
 });
 
 // DELETE /auth/sessions/:id — revoke a specific session
-router.delete('/sessions/:id', async (req: Request, res: Response) => {
-  const header = req.headers.authorization;
-  if (!header?.startsWith('Bearer ')) return res.status(401).json({ error: 'Unauthorized' });
-  try {
-    const payload = verifyAccessToken(header.slice(7)) as any;
-    await Session.findOneAndDelete({ _id: req.params.id, user: payload.sub });
-    return res.json({ success: true });
-  } catch {
-    return res.status(401).json({ error: 'Invalid token' });
-  }
+router.delete('/sessions/:id', requireAuth, async (req: AuthedRequest, res: Response) => {
+  await Session.findOneAndDelete({ _id: req.params.id, user: req.user!.sub });
+  return res.json({ success: true });
 });
 
 // GET /auth/customers — admin only

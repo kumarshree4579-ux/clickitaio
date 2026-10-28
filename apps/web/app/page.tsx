@@ -24,10 +24,33 @@ async function getData() {
       const fallback = await fetch(`${API}/products?limit=8&status=active`, { next: { revalidate: 60 }, signal }).then(r => r.json());
       featuredItems = fallback.items || [];
     }
+
+    // Batch-fetch review stats for all products in one request
+    const allProducts = [...featuredItems, ...(newArrivals.items || []), ...(bestSellers.items || [])];
+    const uniqueIds = [...new Set(allProducts.map((p: any) => p._id))].join(',');
+    let ratingMap: Record<string, { avg: number; count: number }> = {};
+    if (uniqueIds) {
+      try {
+        const statsRes = await fetch(`${API}/reviews/stats?productIds=${uniqueIds}`, { next: { revalidate: 60 }, signal });
+        if (statsRes.ok) {
+          const stats: { productId: string; avg: number; count: number }[] = await statsRes.json();
+          for (const s of stats) ratingMap[s.productId] = { avg: s.avg, count: s.count };
+        }
+      } catch {}
+    }
+
+    function withRatings(items: any[]) {
+      return items.map((p: any) => ({
+        ...p,
+        rating: ratingMap[p._id]?.avg,
+        reviewsCount: ratingMap[p._id]?.count,
+      }));
+    }
+
     return {
-      featured: featuredItems,
-      newArrivals: newArrivals.items || [],
-      bestSellers: bestSellers.items || [],
+      featured: withRatings(featuredItems),
+      newArrivals: withRatings(newArrivals.items || []),
+      bestSellers: withRatings(bestSellers.items || []),
       categories: (categories || []),
     };
   } catch {

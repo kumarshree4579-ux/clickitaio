@@ -29,6 +29,7 @@ export const ProductSchema = z.object({
   slug: z.string().min(2).max(200),
   mrp: z.number().positive(),
   sellingPrice: z.number().positive(),
+  costPrice: z.number().min(0).optional(),
   stock: z.number().int().min(0).default(0),
   minStock: z.number().int().min(0).default(0),
   category: z.string().nullable().optional(),

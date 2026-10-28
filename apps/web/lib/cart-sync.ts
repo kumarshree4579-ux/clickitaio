@@ -1,4 +1,3 @@
-import API from './api';
 import { apiFetch } from './apiFetch';
 
 export async function syncCartToServer(cart: any[]) {
@@ -10,8 +9,6 @@ export async function syncCartToServer(cart: any[]) {
       localStorage.setItem('guestId', guestId);
     }
 
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-
     const items = cart.map(c => ({
       product: c._id,
       quantity: c.qty,
@@ -22,7 +19,7 @@ export async function syncCartToServer(cart: any[]) {
 
     apiFetch('/carts/sync', {
       method: 'POST',
-      headers,
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ guestId, items, totalAmount })
     }).catch(() => { /* ignore fetch errors silently in background */ });
 

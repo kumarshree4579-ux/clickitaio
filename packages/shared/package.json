@@ -1,0 +1,7 @@
+{
+  "name": "@ecom/shared",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./apiFetch.ts",
+  "types": "./apiFetch.ts"
+}

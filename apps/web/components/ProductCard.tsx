@@ -19,8 +19,8 @@ interface Props {
     isTrending?: boolean;
     stock?: number;
     brand?: { name: string };
-    rating?: number; // Added new property
-    reviewsCount?: number; // Added new property
+    rating?: number;
+    reviewsCount?: number;
   };
   compact?: boolean;
 }
@@ -28,8 +28,6 @@ interface Props {
 const fmt = (n: number) => n.toLocaleString('en-IN');
 
 export default function ProductCard({ product, compact = false }: Props) {
-  const [added, setAdded] = useState(false);
-  const [imgError, setImgError] = useState(false);
   const { isServiceable } = useLocation();
 
   const discount = product.mrp > product.sellingPrice
@@ -71,9 +69,9 @@ export default function ProductCard({ product, compact = false }: Props) {
     window.dispatchEvent(new Event('cart-updated'));
   }
 
-  // Placeholder for ratings if backend doesn't provide them yet
-  const rating = product.rating || 4.5;
-  const reviewsCount = product.reviewsCount || Math.floor(Math.random() * 100) + 10;
+  // Only show rating badge when real data is available from the API
+  const rating = product.rating;
+  const reviewsCount = product.reviewsCount;
 
   return (
     <Link href={`/products/${product._id}`}
@@ -117,11 +115,14 @@ export default function ProductCard({ product, compact = false }: Props) {
           ) : (
             <div />
           )}
-          {/* Mock Rating Display */}
-          <div className="flex items-center gap-0.5 shrink-0 bg-green-50 px-1 py-0.5 rounded">
-            <span className="text-[8px] sm:text-[9px] font-bold text-green-700">{rating}</span>
-            <svg className="w-2 h-2 sm:w-2.5 sm:h-2.5 text-green-600" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" /></svg>
-          </div>
+          {/* Rating — only shown when real data is available */}
+          {rating !== undefined && (
+            <div className="flex items-center gap-0.5 shrink-0 bg-green-50 px-1 py-0.5 rounded">
+              <span className="text-[8px] sm:text-[9px] font-bold text-green-700">{rating.toFixed(1)}</span>
+              <svg className="w-2 h-2 sm:w-2.5 sm:h-2.5 text-green-600" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" /></svg>
+              {reviewsCount !== undefined && <span className="text-[8px] text-green-600 ml-0.5">({reviewsCount})</span>}
+            </div>
+          )}
         </div>
 
         <p className={`font-medium text-gray-800 line-clamp-2 leading-tight flex-1 ${compact ? 'text-[11px] sm:text-xs' : 'text-xs sm:text-sm'}`}>{product.name}</p>

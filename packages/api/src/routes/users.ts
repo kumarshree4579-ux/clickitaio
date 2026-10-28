@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { User, UserRole } from '../models/user';
 import { requireAuth, requireRole, AuthedRequest } from '../middleware/auth';
-import bcrypt from 'bcrypt';
+import bcrypt from 'bcryptjs';
 
 const router = Router();
 

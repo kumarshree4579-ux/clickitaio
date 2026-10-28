@@ -50,10 +50,7 @@ router.post('/broadcast', requireAuth, requireRole('super_admin', 'order_manager
     const messages = [];
 
     for (const device of devices) {
-      if (!Expo.isExpoPushToken(device.token)) {
-        console.error(`Push token ${device.token} is not a valid Expo push token`);
-        continue;
-      }
+      if (!Expo.isExpoPushToken(device.token)) continue;
       messages.push({
         to: device.token,
         sound: 'default' as 'default',

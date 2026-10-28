@@ -1,10 +1,61 @@
+/**
+ * @route /reviews
+ *
+ * ## Endpoints
+ *
+ * ### GET /reviews/stats?productIds=id1,id2,...
+ * Batch-fetch average rating and review count for multiple products in one
+ * MongoDB aggregation. Used by SSR pages (home, product detail) to avoid
+ * N+1 per-card fetches.
+ * - Only `approved` reviews are counted.
+ * - Returns `{ productId, avg, count }[]` — products with no reviews are
+ *   omitted from the array (not returned as zero).
+ * - Invalid ObjectIds in the query string are silently filtered out.
+ *
+ * ### GET /reviews?product=&status=&page=&limit=
+ * Public paginated list. Defaults to `status=approved`.
+ *
+ * ### POST /reviews
+ * Authenticated. Creates a review. Checks for duplicate (11000 → 400).
+ * Sets `isVerifiedPurchase=true` when a matching delivered order is found.
+ *
+ * ### GET /reviews/admin  [super_admin]
+ * All reviews regardless of status, for moderation.
+ *
+ * ### PUT /reviews/:id/status  [super_admin]
+ * Approve or reject a review.
+ *
+ * ### DELETE /reviews/:id  [super_admin]
+ * Hard-delete a review.
+ */
+
 import { Router, Request, Response } from 'express';
+import { Types } from 'mongoose';
 import { Review } from '../models/review';
 import { Order } from '../models/order';
 import { requireAuth, requireRole, AuthedRequest } from '../middleware/auth';
 import { sanitizeText } from '../utils/sanitize';
 
 const router = Router();
+
+// Batch avg rating + count per product (approved reviews only)
+router.get('/stats', async (req: Request, res: Response) => {
+  const { productIds } = req.query as any;
+  if (!productIds) return res.json([]);
+  const ids = String(productIds).split(',').map(s => s.trim()).filter(s => {
+    try { new Types.ObjectId(s); return true; } catch { return false; }
+  });
+  if (!ids.length) return res.json([]);
+  try {
+    const stats = await Review.aggregate([
+      { $match: { product: { $in: ids.map(id => new Types.ObjectId(id)) }, status: 'approved' } },
+      { $group: { _id: '$product', avg: { $avg: '$rating' }, count: { $sum: 1 } } },
+    ]);
+    return res.json(stats.map(s => ({ productId: s._id.toString(), avg: Math.round(s.avg * 10) / 10, count: s.count })));
+  } catch {
+    return res.json([]);
+  }
+});
 
 router.get('/', async (req: Request, res: Response) => {
   const { product, status = 'approved', page = '1', limit = '10' } = req.query as any;

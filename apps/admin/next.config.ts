@@ -5,6 +5,7 @@ const projectDir = process.cwd();
 loadEnvConfig(projectDir);
 
 const nextConfig: NextConfig = {
+  transpilePackages: ['@ecom/shared'],
   env: {
     API_URL: process.env.API_URL,
   },

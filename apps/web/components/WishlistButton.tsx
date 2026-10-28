@@ -2,7 +2,6 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-import API from '../lib/api';
 import { apiFetch } from '../lib/apiFetch';
 
 export default function WishlistButton({ productId }: { productId: string }) {
