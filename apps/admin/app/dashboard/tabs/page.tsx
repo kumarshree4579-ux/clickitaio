@@ -1,8 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-
-const API = process.env.API_URL;
-const token = () => localStorage.getItem('token');
+import { apiFetch } from '../../../lib/apiFetch';
 
 const inp = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 transition-colors';
 
@@ -27,18 +25,15 @@ export default function TabsPage() {
   const [categories, setCategories] = useState<any[]>([]);
 
   useEffect(() => {
-    fetch(`${API}/settings`, { headers: { Authorization: `Bearer ${token()}` } })
-      .then(r => r.json()).then(setSettings);
-      
-    fetch(`${API}/categories`)
-      .then(r => r.json()).then(setCategories);
+    apiFetch('/settings').then((r: Response) => r.json()).then(setSettings);
+    apiFetch('/categories').then((r: Response) => r.json()).then(setCategories);
   }, []);
 
   async function save() {
     setSaving(true);
-    await fetch(`${API}/settings`, {
+    await apiFetch('/settings', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(settings),
     });
     setSaving(false);
