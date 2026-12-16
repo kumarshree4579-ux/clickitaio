@@ -17,7 +17,7 @@ export interface IStoreSettings extends Document {
   minOrderAmount: number;
   freeDeliveryAbove: number;
   deliveryCharge: number;
-  topbarTabs?: { label: string; categorySlug: string; isActive: boolean }[];
+  topbarTabs?: { label: string; categorySlug?: string; categorySlugs?: string[]; isActive: boolean }[];
   appTheme?: { primaryColor: string; secondaryColor: string; activeThemeName: string };
   savedThemes: { name: string; primaryColor: string; secondaryColor: string; backgroundImage: string }[];
   orderAlertSound?: 'beep' | 'chime' | 'bell' | 'urgent' | 'none';
@@ -45,6 +45,7 @@ const StoreSettingsSchema = new Schema<IStoreSettings>({
   topbarTabs: [{
     label: String,
     categorySlug: String,
+    categorySlugs: { type: [String], default: undefined },
     isActive: { type: Boolean, default: true },
   }],
   appTheme: {

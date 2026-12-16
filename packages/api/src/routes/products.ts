@@ -14,16 +14,32 @@ router.get('/', async (req: Request, res: Response) => {
     const filter: any = { status };
     if (q) filter.$text = { $search: q };
     if (category) {
-      const categoryValue = String(category);
-      if (Types.ObjectId.isValid(categoryValue)) {
-        filter.category = categoryValue;
-      } else {
-        const categoryRecord = await Category.findOne({ slug: categoryValue }).select('_id').lean();
-        if (!categoryRecord) {
-          return res.json({ items: [], total: 0, page: parseInt(page), limit: parseInt(limit) });
-        }
-        filter.category = categoryRecord._id;
+      const categoryValues = [...new Set(String(category).split(',').map(value => value.trim()).filter(Boolean))];
+      if (!categoryValues.length) {
+        return res.json({ items: [], total: 0, page: parseInt(page), limit: parseInt(limit) });
       }
+      const categoryIds = categoryValues.filter(value => Types.ObjectId.isValid(value));
+      const categorySlugs = categoryValues.filter(value => !Types.ObjectId.isValid(value));
+      const categoryConditions: any[] = [];
+      if (categoryIds.length) categoryConditions.push({ _id: { $in: categoryIds } });
+      if (categorySlugs.length) categoryConditions.push({ slug: { $in: categorySlugs } });
+
+      const requestedCategories = await Category.find({ $or: categoryConditions }).select('_id slug').lean();
+      const matchedValues = new Set(requestedCategories.flatMap(category => [category._id.toString(), category.slug]));
+      if (categoryValues.some(value => !matchedValues.has(value))) {
+        return res.json({ items: [], total: 0, page: parseInt(page), limit: parseInt(limit) });
+      }
+
+      const includedCategoryIds = new Set(requestedCategories.map(category => category._id.toString()));
+      let parentIds = [...includedCategoryIds];
+      while (parentIds.length) {
+        const children = await Category.find({ parent: { $in: parentIds } }).select('_id').lean();
+        parentIds = children
+          .map(child => child._id.toString())
+          .filter(id => !includedCategoryIds.has(id));
+        parentIds.forEach(id => includedCategoryIds.add(id));
+      }
+      filter.category = { $in: [...includedCategoryIds] };
     }
     if (subCategory) filter.subCategory = subCategory;
     if (brand) filter.brand = brand;

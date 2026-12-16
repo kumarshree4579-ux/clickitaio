@@ -1,10 +1,50 @@
 'use client';
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { apiFetch } from '../../../lib/apiFetch';
 
 const inp = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 transition-colors';
 
-const Card = ({ title, desc, children, extra }: any) => (
+interface CategoryOption {
+  _id: string;
+  name: string;
+  slug: string;
+  parent: string | { _id: string } | null;
+}
+
+interface TopbarTab {
+  label: string;
+  categorySlug?: string;
+  categorySlugs?: string[];
+  isActive: boolean;
+}
+
+interface SettingsState {
+  topbarTabs: TopbarTab[];
+  [key: string]: unknown;
+}
+
+function getCategorySlugs(tab: TopbarTab): string[] {
+  if (Array.isArray(tab.categorySlugs) && tab.categorySlugs.length) return tab.categorySlugs;
+  return tab.categorySlug ? [tab.categorySlug] : [];
+}
+
+function normalizeTab(tab: TopbarTab): TopbarTab {
+  const normalized = { ...tab, categorySlugs: getCategorySlugs(tab) };
+  delete normalized.categorySlug;
+  return normalized;
+}
+
+function getParentId(category: CategoryOption): string | null {
+  return typeof category.parent === 'string' ? category.parent : category.parent?._id || null;
+}
+
+const Card = ({ title, desc, children, extra }: {
+  title: string;
+  desc?: string;
+  children: ReactNode;
+  extra?: ReactNode;
+}) => (
   <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
     <div className="px-5 py-4 border-b border-gray-50 flex items-center justify-between bg-gray-50/50">
       <div>
@@ -18,30 +58,94 @@ const Card = ({ title, desc, children, extra }: any) => (
 );
 
 export default function TabsPage() {
-  const [settings, setSettings] = useState<any>(null);
+  const [settings, setSettings] = useState<SettingsState | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [categories, setCategories] = useState<CategoryOption[]>([]);
 
-  const [categories, setCategories] = useState<any[]>([]);
+  function updateSettings(update: (current: SettingsState) => SettingsState) {
+    setSettings(current => current ? update(current) : current);
+  }
+
+  function updateTab(index: number, update: (tab: TopbarTab) => TopbarTab) {
+    updateSettings(current => {
+      const topbarTabs = [...current.topbarTabs];
+      topbarTabs[index] = update(topbarTabs[index]);
+      return { ...current, topbarTabs };
+    });
+  }
+
+  function toggleCategory(index: number, slug: string, checked: boolean) {
+    updateTab(index, tab => {
+      const selected = getCategorySlugs(tab);
+      return {
+        ...tab,
+        categorySlugs: checked
+          ? selected.includes(slug) ? selected : [...selected, slug]
+          : selected.filter(categorySlug => categorySlug !== slug),
+      };
+    });
+  }
 
   useEffect(() => {
-    apiFetch('/settings').then((r: Response) => r.json()).then(setSettings);
-    apiFetch('/categories?includeProductCounts=true').then((r: Response) => r.json()).then(setCategories);
+    let cancelled = false;
+    Promise.all([apiFetch('/settings'), apiFetch('/categories')])
+      .then(async ([settingsResponse, categoriesResponse]) => {
+        if (!settingsResponse.ok || !categoriesResponse.ok) throw new Error('Failed to load storefront tabs or categories.');
+        const [settingsData, categoryData] = await Promise.all([
+          settingsResponse.json() as Promise<SettingsState>,
+          categoriesResponse.json() as Promise<unknown>,
+        ]);
+        if (!Array.isArray(categoryData)) throw new Error('Failed to load categories.');
+        if (cancelled) return;
+        setSettings({
+          ...settingsData,
+          topbarTabs: (settingsData.topbarTabs || []).map(normalizeTab),
+        });
+        setCategories(categoryData as CategoryOption[]);
+      })
+      .catch(error => {
+        if (!cancelled) setLoadError(error instanceof Error ? error.message : 'Failed to load storefront settings.');
+      });
+    return () => { cancelled = true; };
   }, []);
 
   async function save() {
+    if (!settings) return;
     setSaving(true);
-    await apiFetch('/settings', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(settings),
-    });
-    setSaving(false);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
+    setSaveError('');
+    try {
+      const response = await apiFetch('/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(settings),
+      });
+      if (!response.ok) throw new Error('Failed to save storefront tabs.');
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2500);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Failed to save storefront tabs.');
+    } finally {
+      setSaving(false);
+    }
   }
 
-  if (!settings) return <div className="flex items-center justify-center h-64"><div className="animate-spin w-8 h-8 border-4 border-indigo-600 border-t-transparent rounded-full" /></div>;
+  if (!settings) {
+    if (loadError) return <div role="alert" className="p-6 text-sm text-red-700 bg-red-50 rounded-xl">{loadError}</div>;
+    return <div className="flex items-center justify-center h-64"><div className="animate-spin w-8 h-8 border-4 border-indigo-600 border-t-transparent rounded-full" /></div>;
+  }
+
+  const roots = categories.filter(category => {
+    const parentId = getParentId(category);
+    return !parentId || !categories.some(candidate => candidate._id === parentId);
+  });
+  const childrenByParent = new Map<string, CategoryOption[]>();
+  for (const category of categories) {
+    const parentId = getParentId(category);
+    if (parentId) childrenByParent.set(parentId, [...(childrenByParent.get(parentId) || []), category]);
+  }
 
   return (
     <div className="max-w-4xl mx-auto pb-12">
@@ -84,14 +188,18 @@ export default function TabsPage() {
 
       <Card 
         title="Mobile Topbar Tabs" 
-        desc="These tabs act as shortcuts to specific categories on the storefront."
+        desc="Choose one or more categories for each storefront shortcut. Selecting a main category includes its subcategories."
         extra={
-          <button onClick={() => setSettings((s: any) => ({ ...s, topbarTabs: [...(s.topbarTabs || []), { label: 'New Tab', categorySlug: '', isActive: true }] }))}
+          <button onClick={() => updateSettings(current => ({
+            ...current,
+            topbarTabs: [...current.topbarTabs, { label: 'New Tab', categorySlugs: [], isActive: true }],
+          }))}
             className="bg-indigo-50 text-indigo-600 px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-indigo-100 transition-colors shadow-sm">+ Add Tab</button>
         }
       >
+        {saveError && <p role="alert" className="mb-4 text-sm text-red-700 bg-red-50 rounded-lg px-3 py-2">{saveError}</p>}
         <div className="space-y-4">
-          {(settings.topbarTabs || []).map((t: any, i: number) => (
+          {settings.topbarTabs.map((t, i) => (
             <div key={i} className="flex flex-col sm:flex-row gap-4 p-4 rounded-xl border border-gray-100 bg-gray-50/50 relative group">
               <div className="absolute -left-3 -top-3 w-6 h-6 bg-gray-200 text-gray-600 rounded-full flex items-center justify-center text-xs font-bold border-2 border-white shadow-sm">
                 {i + 1}
@@ -99,45 +207,67 @@ export default function TabsPage() {
               <div className="flex-1 space-y-3">
                 <div>
                   <label className="text-xs font-medium text-gray-700 mb-1 block">Tab Label (e.g. Food, Grocery)</label>
-                  <input value={t.label} onChange={e => setSettings((s: any) => { const tabs = [...s.topbarTabs]; tabs[i] = { ...tabs[i], label: e.target.value }; return { ...s, topbarTabs: tabs }; })}
+                  <input value={t.label} onChange={e => updateTab(i, tab => ({ ...tab, label: e.target.value }))}
                     className={inp} placeholder="Display Name" />
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-gray-700 mb-1 block">Category Slug</label>
-                  <select 
-                    value={t.categorySlug} 
-                    onChange={e => setSettings((s: any) => { const tabs = [...s.topbarTabs]; tabs[i] = { ...tabs[i], categorySlug: e.target.value }; return { ...s, topbarTabs: tabs }; })}
-                    className={inp}
-                  >
-                    <option value="">Select Category...</option>
-                    {categories.map(c => (
-                      <option key={c.slug} value={c.slug}>
-                        {c.name} ({c.activeProductCount ?? 0} active products)
-                      </option>
-                    ))}
-                  </select>
-                  {t.categorySlug && !categories.some(c => c.slug === t.categorySlug) && (
-                    <p className="text-xs text-red-600 mt-1">This category no longer exists. Choose a valid category.</p>
-                  )}
-                  {categories.find(c => c.slug === t.categorySlug)?.activeProductCount === 0 && (
-                    <p className="text-xs text-amber-700 mt-1">This category has no active products, so the tab will appear empty.</p>
-                  )}
+                  <label className="text-xs font-medium text-gray-700 mb-1 block">Categories</label>
+                  <details className="group">
+                    <summary className={`${inp} flex cursor-pointer list-none items-center justify-between bg-white`}>
+                      <span>
+                        {getCategorySlugs(t).length
+                          ? `${getCategorySlugs(t).length} categor${getCategorySlugs(t).length === 1 ? 'y' : 'ies'} selected`
+                          : 'Select categories...'}
+                      </span>
+                      <span className="text-gray-400 transition-transform group-open:rotate-180">⌄</span>
+                    </summary>
+                    <div className="mt-2 max-h-64 space-y-3 overflow-y-auto rounded-lg border border-gray-200 bg-white p-3">
+                      {roots.map(root => (
+                        <div key={root._id}>
+                          <label className="flex items-center gap-2 text-sm font-semibold text-gray-800">
+                            <input
+                              type="checkbox"
+                              checked={getCategorySlugs(t).includes(root.slug)}
+                              onChange={e => toggleCategory(i, root.slug, e.target.checked)}
+                              className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                            />
+                            {root.name}
+                          </label>
+                          {(childrenByParent.get(root._id) || []).map(child => (
+                            <label key={child._id} className="mt-2 ml-6 flex items-center gap-2 text-sm text-gray-600">
+                              <input
+                                type="checkbox"
+                                checked={getCategorySlugs(t).includes(child.slug)}
+                                onChange={e => toggleCategory(i, child.slug, e.target.checked)}
+                                className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                              />
+                              {child.name}
+                            </label>
+                          ))}
+                        </div>
+                      ))}
+                      {!categories.length && <p className="text-xs text-gray-500">No categories found.</p>}
+                    </div>
+                  </details>
                 </div>
               </div>
               
               <div className="flex flex-row sm:flex-col justify-end gap-2 shrink-0 sm:w-28 pt-5 sm:pt-0">
-                <button onClick={() => setSettings((s: any) => { const tabs = [...s.topbarTabs]; tabs[i] = { ...tabs[i], isActive: !tabs[i].isActive }; return { ...s, topbarTabs: tabs }; })}
+                <button onClick={() => updateTab(i, tab => ({ ...tab, isActive: !tab.isActive }))}
                   className={`flex-1 sm:flex-none text-xs px-3 py-2 rounded-lg font-bold transition-colors shadow-sm ${t.isActive ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-gray-200 text-gray-500 hover:bg-gray-300'}`}>
                   {t.isActive ? 'Active' : 'Disabled'}
                 </button>
-                <button onClick={() => setSettings((s: any) => ({ ...s, topbarTabs: s.topbarTabs.filter((_: any, idx: number) => idx !== i) }))}
+                <button onClick={() => updateSettings(current => ({
+                  ...current,
+                  topbarTabs: current.topbarTabs.filter((_, idx) => idx !== i),
+                }))}
                   className="flex-1 sm:flex-none text-red-500 hover:text-red-700 text-xs px-3 py-2 font-semibold bg-red-50 hover:bg-red-100 rounded-lg transition-colors">
                   Remove
                 </button>
               </div>
             </div>
           ))}
-          {!(settings.topbarTabs?.length) && (
+          {!settings.topbarTabs.length && (
             <div className="text-center text-sm text-gray-400 py-10 border-2 border-dashed border-gray-200 rounded-xl bg-gray-50/50">
               <svg className="w-10 h-10 mx-auto text-gray-300 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 6h16M4 12h16M4 18h7" /></svg>
               No tabs configured. Click Add Tab to create one.
