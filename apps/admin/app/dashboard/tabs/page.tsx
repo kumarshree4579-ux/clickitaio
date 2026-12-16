@@ -26,7 +26,7 @@ export default function TabsPage() {
 
   useEffect(() => {
     apiFetch('/settings').then((r: Response) => r.json()).then(setSettings);
-    apiFetch('/categories').then((r: Response) => r.json()).then(setCategories);
+    apiFetch('/categories?includeProductCounts=true').then((r: Response) => r.json()).then(setCategories);
   }, []);
 
   async function save() {
@@ -112,10 +112,16 @@ export default function TabsPage() {
                     <option value="">Select Category...</option>
                     {categories.map(c => (
                       <option key={c.slug} value={c.slug}>
-                        {c.name} ({c.slug})
+                        {c.name} ({c.activeProductCount ?? 0} active products)
                       </option>
                     ))}
                   </select>
+                  {t.categorySlug && !categories.some(c => c.slug === t.categorySlug) && (
+                    <p className="text-xs text-red-600 mt-1">This category no longer exists. Choose a valid category.</p>
+                  )}
+                  {categories.find(c => c.slug === t.categorySlug)?.activeProductCount === 0 && (
+                    <p className="text-xs text-amber-700 mt-1">This category has no active products, so the tab will appear empty.</p>
+                  )}
                 </div>
               </div>
               

@@ -41,7 +41,7 @@ router.get('/:orderId', async (req: Request, res: Response) => {
   <style>
     body { font-family: Arial, sans-serif; color: #333; max-width: 800px; margin: 0 auto; padding: 40px 20px; }
     .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 40px; }
-    .logo { font-size: 24px; font-weight: bold; color: #2563eb; }
+    .logo { font-size: 24px; font-weight: bold; color: #05b966; }
     .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 30px; }
     .meta-box { background: #f9fafb; padding: 16px; border-radius: 8px; }
     .meta-box h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; color: #6b7280; }
@@ -59,8 +59,8 @@ router.get('/:orderId', async (req: Request, res: Response) => {
 <body>
   <div class="header">
     <div>
-      <div class="logo">Ecom Store</div>
-      <p style="color:#6b7280;font-size:13px;margin-top:4px">support@ecom.store</p>
+      <div class="logo">Clickit</div>
+      <p style="color:#6b7280;font-size:13px;margin-top:4px">muazzam05021989@gmail.com · +91 98391 3623</p>
     </div>
     <div style="text-align:right">
       <div style="font-size:28px;font-weight:bold;color:#111">INVOICE</div>

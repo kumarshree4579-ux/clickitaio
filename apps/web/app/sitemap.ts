@@ -1,9 +1,13 @@
 import { MetadataRoute } from 'next';
 
 const BASE = process.env.SITE_URL!;
-const API = process.env.API_URL!;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const configuredApiUrl = process.env.API_URL?.trim();
+  if (!configuredApiUrl) {
+    throw new Error('API_URL must be configured to generate the sitemap');
+  }
+  const API = configuredApiUrl.replace(/\/+$/, '');
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: BASE, lastModified: new Date(), changeFrequency: 'daily', priority: 1 },
     { url: `${BASE}/products`, lastModified: new Date(), changeFrequency: 'daily', priority: 0.9 },

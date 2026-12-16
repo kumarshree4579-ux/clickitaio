@@ -44,23 +44,13 @@ export default function HeroBanner() {
 
   if (!banners.length) {
     return (
-      <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-zinc-900 py-12 sm:py-24 px-4 sm:px-6 relative overflow-hidden">
-        {/* Subtle decorative background pattern */}
-        <div className="absolute inset-0 opacity-10 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-white via-transparent to-transparent"></div>
-        
-        <div className="max-w-7xl mx-auto text-center relative z-10">
-          <p className="text-slate-400 text-[11px] sm:text-sm font-medium mb-3 sm:mb-4 uppercase tracking-[0.2em]">Welcome to Daily Basket</p>
-          <h1 className="text-3xl sm:text-6xl font-extrabold text-white mb-4 sm:mb-6 leading-tight tracking-tight">
-            Shop the Best<br />
-            <span className="text-slate-300 font-light">Products Online</span>
-          </h1>
-          <p className="text-slate-400 text-sm sm:text-lg mb-6 sm:mb-10 max-w-xl mx-auto font-light leading-relaxed">Discover amazing products at unbeatable prices, carefully curated just for you.</p>
-          <div className="flex gap-3 sm:gap-4 justify-center flex-wrap">
-            <Link href="/products" className="bg-white text-slate-900 font-bold px-8 sm:px-10 py-3.5 sm:py-4 rounded-xl hover:bg-slate-100 transition-colors shadow-xl text-sm sm:text-base">Shop Now</Link>
-            <Link href="/products?newArrival=true" className="border-2 border-white/20 text-white font-bold px-8 sm:px-10 py-3.5 sm:py-4 rounded-xl hover:bg-white/10 transition-colors text-sm sm:text-base backdrop-blur-sm">New Arrivals</Link>
-          </div>
-        </div>
-      </div>
+      <Link href="/products" aria-label="Shop Clickit products" className="block w-full overflow-hidden bg-[#efffe6]">
+        <FadeImage
+          src="/clickit-home-hero.webp"
+          alt="Clickit — delivering convenience to your doorstep"
+          className="block w-full h-auto object-cover"
+        />
+      </Link>
     );
   }
 

@@ -12,18 +12,7 @@ export default function RealtimeListener() {
       const token = localStorage.getItem('token');
       if (!token) return;
 
-      // Build full SSE URL — must be absolute for EventSource
-      const baseUrl = process.env.API_URL || '';
-      let sseUrl: string;
-
-      if (baseUrl.startsWith('http')) {
-        sseUrl = `${baseUrl}/stream?token=${token}`;
-      } else {
-        // Relative URL — build absolute from window.location
-        const origin = window.location.origin;
-        const path = baseUrl.startsWith('/') ? baseUrl : `/${baseUrl}`;
-        sseUrl = `${origin}${path}/stream?token=${token}`;
-      }
+      const sseUrl = `${window.location.origin}/api/stream?token=${token}`;
 
       // Close existing connection
       if (esRef.current) {

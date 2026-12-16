@@ -99,7 +99,7 @@ export default function LoginPage() {
     <div className="min-h-screen flex">
 
       {/* Left panel — decorative, hidden on mobile */}
-      <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-indigo-600 via-violet-600 to-purple-700 relative overflow-hidden flex-col justify-between p-12">
+      <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-emerald-700 via-green-700 to-lime-800 relative overflow-hidden flex-col justify-between p-12">
         {/* Background blobs */}
         <div className="absolute -top-24 -left-24 w-96 h-96 bg-white/10 rounded-full blur-3xl" />
         <div className="absolute -bottom-24 -right-24 w-96 h-96 bg-white/10 rounded-full blur-3xl" />
@@ -107,8 +107,8 @@ export default function LoginPage() {
 
         {/* Logo */}
         <Link href="/" className="relative flex items-center gap-3 w-fit">
-          <img src="/logo192.png" alt="Ecom" className="w-10 h-10 rounded-2xl object-contain" />
-          <span className="text-white font-bold text-xl tracking-tight">Ecom</span>
+          <img src="/clickit-logo.webp" alt="Clickit" className="w-10 h-10 rounded-2xl object-contain" />
+          <span className="text-white font-bold text-xl tracking-tight">Clickit</span>
         </Link>
 
         {/* Center content */}
@@ -138,7 +138,7 @@ export default function LoginPage() {
         </div>
 
         {/* Bottom tagline */}
-        <p className="relative text-white/40 text-sm">© {new Date().getFullYear()} Ecom. All rights reserved.</p>
+        <p className="relative text-white/40 text-sm">© {new Date().getFullYear()} Clickit E-Commerce Private Limited.</p>
       </div>
 
       {/* Right panel — form */}
@@ -155,7 +155,7 @@ export default function LoginPage() {
             
             {/* Mobile Logo */}
             <div className="lg:hidden flex justify-center mb-6">
-              <img src="/logo192.png" alt="Ecom" className="w-14 h-14 rounded-2xl object-contain shadow-sm border border-gray-50" />
+              <img src="/clickit-logo.webp" alt="Clickit" className="w-14 h-14 rounded-2xl object-contain shadow-sm border border-gray-50" />
             </div>
 
             {/* Heading */}

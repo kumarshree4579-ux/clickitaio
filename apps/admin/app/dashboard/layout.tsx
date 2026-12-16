@@ -4,8 +4,8 @@ import Sidebar from '../../components/Sidebar';
 import PageLoader from '../../components/PageLoader';
 import ImageGuidePanel from '../../components/ImageGuide';
 import { apiFetch } from '../../lib/apiFetch';
+import API from '../../lib/api';
 
-const API = process.env.API_URL || 'http://localhost:4000/api';
 const token = () => typeof window !== 'undefined' ? localStorage.getItem('token') : null;
 
 interface IncomingOrder {

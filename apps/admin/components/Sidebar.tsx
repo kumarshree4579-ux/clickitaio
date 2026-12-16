@@ -139,8 +139,8 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
       <aside className="w-20 shrink-0 flex flex-col items-center py-5 h-full relative z-20 bg-white border-r border-gray-100">
         
         {/* Logo */}
-        <Link href="/dashboard" className="mb-8 w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-[0_4px_10px_rgba(99,102,241,0.4)] transition-transform hover:scale-105">
-          <span className="text-white font-extrabold text-lg">DB</span>
+        <Link href="/dashboard" aria-label="Clickit dashboard" className="mb-8 w-11 h-11 rounded-xl overflow-hidden border border-gray-100 shadow-sm transition-transform hover:scale-105">
+          <img src="/clickit-logo.webp" alt="" className="w-full h-full object-cover" />
         </Link>
 
         {/* Primary Links */}
@@ -158,13 +158,13 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
               <div key={item.label} className="w-full relative group">
                 {item.href ? (
                   <Link href={item.href} onClick={() => handlePrimaryClick(item)}
-                    className={`flex flex-col items-center justify-center p-3 rounded-2xl transition-all duration-200 ${isActive ? 'bg-indigo-50 text-indigo-600 shadow-sm' : 'text-gray-400 hover:text-indigo-500 hover:bg-gray-50'}`}>
+                    className={`flex flex-col items-center justify-center p-3 rounded-2xl transition-all duration-200 ${isActive ? 'bg-green-50 text-green-700 shadow-sm' : 'text-gray-400 hover:text-green-600 hover:bg-gray-50'}`}>
                     <NavIcon d={item.icon} />
                     <span className="text-[10px] font-semibold mt-1 tracking-wide">{item.label}</span>
                   </Link>
                 ) : (
                   <button onClick={() => handlePrimaryClick(item)}
-                    className={`w-full flex flex-col items-center justify-center p-3 rounded-2xl transition-all duration-200 ${isActive || openSubMenu === item.label ? 'bg-indigo-50 text-indigo-600 shadow-sm' : 'text-gray-400 hover:text-indigo-500 hover:bg-gray-50'}`}>
+                    className={`w-full flex flex-col items-center justify-center p-3 rounded-2xl transition-all duration-200 ${isActive || openSubMenu === item.label ? 'bg-green-50 text-green-700 shadow-sm' : 'text-gray-400 hover:text-green-600 hover:bg-gray-50'}`}>
                     <NavIcon d={item.icon} />
                     <span className="text-[10px] font-semibold mt-1 tracking-wide text-center leading-tight truncate w-full">{item.label}</span>
                   </button>

@@ -171,10 +171,10 @@ export default function Header() {
 
             {/* Logo */}
             <Link href="/" className="flex items-center gap-2.5 shrink-0">
-              <img src="/logo192.png" alt="Daily Basket" className="w-9 h-9 rounded-xl object-contain" />
+              <img src="/clickit-logo.webp" alt="Clickit" className="w-9 h-9 rounded-xl object-contain" />
               <span className="text-lg font-extrabold tracking-tight">
-                <span className="text-primary">Daily</span>
-                <span className="text-gray-900"> Basket</span>
+                <span className="text-gray-900">Click</span>
+                <span className="text-primary">it</span>
               </span>
             </Link>
 
@@ -296,10 +296,10 @@ export default function Header() {
       <div className="sm:hidden bg-white border-b border-gray-100 pt-safe">
         <div className="flex items-center justify-between h-[60px] px-4">
           <Link href="/" className="flex items-center gap-3 shrink-0">
-            <img src="/logo192.png" alt="Daily Basket" className="w-11 h-11 rounded-xl object-contain" />
+            <img src="/clickit-logo.webp" alt="Clickit" className="w-11 h-11 rounded-xl object-contain" />
             <span className="text-[19px] font-extrabold tracking-tight">
-              <span className="text-primary">Daily</span>
-              <span className="text-gray-900"> Basket</span>
+              <span className="text-gray-900">Click</span>
+              <span className="text-primary">it</span>
             </span>
           </Link>
           <button onClick={openPrompt} className="flex flex-col items-end hover:opacity-80 transition-opacity">

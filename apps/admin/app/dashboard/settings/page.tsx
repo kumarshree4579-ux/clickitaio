@@ -1,7 +1,6 @@
 'use client';
 import { useEffect, useState, useRef, useCallback } from 'react';
-
-const API = process.env.API_URL;
+import API from '../../../lib/api';
 const token = () => localStorage.getItem('token');
 import { apiFetch } from '../../../lib/apiFetch';
 import ThemeEditor from './ThemeEditor';

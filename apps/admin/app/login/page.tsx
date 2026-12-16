@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import API from '../../lib/api';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -13,42 +14,66 @@ export default function LoginPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true); setError('');
+    let res: Response;
     try {
-      const res = await fetch(`${process.env.API_URL}/auth/login`, {
+      res = await fetch(`${API}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
-      const data = await res.json();
-      if (!res.ok) { setError(data.error || 'Login failed'); return; }
-      localStorage.setItem('token', data.accessToken);
-      localStorage.setItem('refreshToken', data.refreshToken);
-      localStorage.setItem('user', JSON.stringify(data.user));
-      document.cookie = `token=${data.accessToken}; path=/; SameSite=Strict; max-age=604800`;
-      document.cookie = `refreshToken=${data.refreshToken}; path=/; SameSite=Strict; max-age=604800`;
-      router.push('/dashboard');
-    } catch {
-      setError('Network error — is the API running?');
-    } finally {
+    } catch (requestError) {
+      console.error('Admin login request failed:', requestError);
+      setError('Unable to reach the admin API. Check the connection and API_URL configuration.');
       setLoading(false);
+      return;
     }
+
+    let data: any;
+    try {
+      data = await res.json();
+    } catch (parseError) {
+      console.error('Admin login returned an invalid response:', parseError);
+      setError(`The admin API returned an invalid response (HTTP ${res.status}).`);
+      setLoading(false);
+      return;
+    }
+
+    if (!res.ok) {
+      setError(data.error || `Login failed (HTTP ${res.status})`);
+      setLoading(false);
+      return;
+    }
+
+    if (typeof data.accessToken !== 'string' || typeof data.refreshToken !== 'string') {
+      setError(`The admin API returned an unexpected response (HTTP ${res.status}).`);
+      setLoading(false);
+      return;
+    }
+
+    localStorage.setItem('token', data.accessToken);
+    localStorage.setItem('refreshToken', data.refreshToken);
+    localStorage.setItem('user', JSON.stringify(data.user));
+    document.cookie = `token=${data.accessToken}; path=/; SameSite=Strict; max-age=604800`;
+    document.cookie = `refreshToken=${data.refreshToken}; path=/; SameSite=Strict; max-age=604800`;
+    setLoading(false);
+    router.push('/dashboard');
   }
 
   return (
     <div className="min-h-screen flex bg-slate-50">
       {/* Left panel */}
       <div className="hidden lg:flex w-1/2 bg-[#0f172a] flex-col items-center justify-center p-12 relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-indigo-900/40 to-violet-900/40" />
+        <div className="absolute inset-0 bg-gradient-to-br from-emerald-900/40 to-green-900/40" />
         <div className="relative z-10 text-center">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center mx-auto mb-6 shadow-2xl">
-            <span className="text-white font-bold text-2xl">E</span>
+          <div className="w-20 h-20 rounded-2xl bg-white flex items-center justify-center mx-auto mb-6 shadow-2xl overflow-hidden">
+            <img src="/clickit-logo.webp" alt="Clickit" className="w-full h-full object-contain" />
           </div>
-          <h1 className="text-3xl font-bold text-white mb-3">Ecom Admin</h1>
+          <h1 className="text-3xl font-bold text-white mb-3">Clickit Admin</h1>
           <p className="text-slate-400 text-lg max-w-xs">Manage your store, products, orders and more from one place.</p>
           <div className="mt-10 grid grid-cols-2 gap-4 text-left max-w-sm mx-auto">
             {['Products & Inventory', 'Orders & Shipping', 'Coupons & Offers', 'Reports & Analytics'].map(f => (
               <div key={f} className="flex items-center gap-2 text-slate-300 text-sm">
-                <div className="w-1.5 h-1.5 rounded-full bg-indigo-400 shrink-0" />
+                <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
                 {f}
               </div>
             ))}
@@ -60,10 +85,10 @@ export default function LoginPage() {
       <div className="flex-1 flex items-center justify-center p-8">
         <div className="w-full max-w-sm">
           <div className="lg:hidden flex items-center gap-3 mb-8">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center">
-              <span className="text-white font-bold">E</span>
+            <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center overflow-hidden">
+              <img src="/clickit-logo.webp" alt="Clickit" className="w-full h-full object-contain" />
             </div>
-            <span className="font-bold text-xl text-slate-900">Ecom Admin</span>
+            <span className="font-bold text-xl text-slate-900">Clickit Admin</span>
           </div>
 
           <h2 className="text-2xl font-bold text-slate-900 mb-1">Welcome back</h2>

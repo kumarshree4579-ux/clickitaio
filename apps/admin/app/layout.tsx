@@ -5,8 +5,12 @@ import './globals.css';
 const geist = Geist({ variable: '--font-geist-sans', subsets: ['latin'] });
 
 export const metadata: Metadata = {
-  title: 'Daily Basket Admin',
-  description: 'Admin panel for Daily Basket',
+  title: 'Clickit Admin',
+  description: 'Admin panel for Clickit E-Commerce Private Limited.',
+  icons: {
+    icon: '/clickit-logo.webp',
+    apple: '/clickit-logo.webp',
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

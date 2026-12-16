@@ -58,10 +58,7 @@ export default function InfiniteHomeCategories({ initialCategories }: { initialC
   const fetchMoreCategories = async () => {
     setLoading(true);
     try {
-      // In production, we'd use an absolute URL or proxy. Since this is client-side, 
-      // we can use a relative URL if we have an API route proxy, or API_URL.
-      const API_URL = process.env.API_URL || '/api';
-      const res = await fetch(`${API_URL}/categories?limit=3&page=${page}&parent=null`);
+      const res = await fetch(`/api/categories?limit=3&page=${page}&parent=null`);
       if (res.ok) {
         const newCats = await res.json();
         if (newCats.length > 0) {

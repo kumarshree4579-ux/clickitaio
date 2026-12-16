@@ -20,6 +20,10 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## API configuration
+
+Set `API_URL` in this app's `.env` file. The backend URL is not hardcoded in the source; the app requires this variable when building or running server-side requests. Keep `.env` out of source control. For hosted deployments, configure `API_URL` in the hosting provider's environment settings.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

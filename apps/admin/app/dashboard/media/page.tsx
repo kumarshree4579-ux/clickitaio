@@ -1,8 +1,7 @@
 'use client';
 import { useEffect, useState, useCallback } from 'react';
 import { apiFetch } from '../../../lib/apiFetch';
-
-const API = process.env.API_URL;
+import API from '../../../lib/api';
 
 type Filter = 'all' | 'unlinked' | 'linked' | 'multi';
 

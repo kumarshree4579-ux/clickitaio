@@ -1,8 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { exportToCSV } from '../../../lib/exportCsv';
-
-const API = process.env.API_URL;
+import API from '../../../lib/api';
 const token = () => localStorage.getItem('token');
 
 interface Product { _id: string; name: string; sku: string; stock: number; minStock: number; status: string; }

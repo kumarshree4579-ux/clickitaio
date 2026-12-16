@@ -9,7 +9,7 @@ import API from '../lib/api';
 
 async function getData() {
   try {
-    const signal = AbortSignal.timeout(3000);
+    const signal = AbortSignal.timeout(10000);
     const [featuredRes, newRes, bestRes, catsRes] = await Promise.all([
       fetch(`${API}/products?limit=8&status=active&featured=true`, { next: { revalidate: 60 }, signal }),
       fetch(`${API}/products?limit=8&status=active&newArrival=true`, { next: { revalidate: 60 }, signal }),
@@ -65,11 +65,18 @@ export default async function HomePage() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <main className="flex-1 pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-0">
+      <main className="flex-1 pb-6 sm:pb-0">
 
         {/* Hero Slider — managed from admin banners */}
         <section>
           <HeroBanner />
+        </section>
+
+        <section aria-label="Why shop with Clickit" className="max-w-7xl mx-auto w-full px-3 sm:px-6 pt-4 sm:pt-6">
+          <div className="grid grid-cols-2 gap-3 sm:gap-5">
+            <img src="/clickit-benefit-shopping.webp" alt="Shop for all your daily essentials" className="w-full max-h-72 sm:max-h-96 rounded-2xl bg-[#efffe6] object-contain" />
+            <img src="/clickit-benefit-quality.webp" alt="Quality you can trust" className="w-full max-h-72 sm:max-h-96 rounded-2xl bg-[#efffe6] object-contain" />
+          </div>
         </section>
 
         <div className="w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-8 sm:space-y-14 max-w-7xl">
@@ -82,14 +89,14 @@ export default async function HomePage() {
                   <h2 className="text-lg sm:text-2xl font-bold text-slate-900">Shop by Category</h2>
                   <p className="text-slate-500 text-xs sm:text-sm mt-0.5 sm:mt-1">Browse our wide selection of categories</p>
                 </div>
-                <Link href="/products" className="text-xs sm:text-sm text-blue-600 hover:text-blue-700 font-medium flex items-center gap-1 shrink-0">
+                <Link href="/products" className="text-xs sm:text-sm text-green-700 hover:text-green-800 font-medium flex items-center gap-1 shrink-0">
                   View all <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                 </Link>
               </div>
               <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 sm:gap-3">
                 {categories.map((c: any) => (
                   <Link key={c._id} href={`/products?category=${c._id}`}
-                    className="group flex flex-col items-center gap-1.5 sm:gap-2 p-2 sm:p-3 bg-white rounded-2xl border border-slate-100 hover:border-blue-200 hover:shadow-md transition-all">
+                    className="group flex flex-col items-center gap-1.5 sm:gap-2 p-2 sm:p-3 bg-white rounded-2xl border border-slate-100 hover:border-green-200 hover:shadow-md transition-all">
                     <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl overflow-hidden bg-slate-100 flex items-center justify-center">
                       {c.image ? (
                         <img src={c.image} alt={c.name} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-200" />
@@ -115,7 +122,7 @@ export default async function HomePage() {
                   <h2 className="text-lg sm:text-2xl font-bold text-slate-900">Best Sellers</h2>
                   <p className="text-slate-500 text-xs sm:text-sm mt-0.5 sm:mt-1">Our most popular products</p>
                 </div>
-                <Link href="/products?bestSeller=true" className="text-xs sm:text-sm text-blue-600 hover:text-blue-700 font-medium flex items-center gap-1 shrink-0">
+                <Link href="/products?bestSeller=true" className="text-xs sm:text-sm text-green-700 hover:text-green-800 font-medium flex items-center gap-1 shrink-0">
                   View all <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                 </Link>
               </div>
@@ -133,7 +140,7 @@ export default async function HomePage() {
                   <h2 className="text-lg sm:text-2xl font-bold text-slate-900">Featured Products</h2>
                   <p className="text-slate-500 text-xs sm:text-sm mt-0.5 sm:mt-1">Handpicked just for you</p>
                 </div>
-                <Link href="/products" className="text-xs sm:text-sm text-blue-600 hover:text-blue-700 font-medium flex items-center gap-1 shrink-0">
+                <Link href="/products" className="text-xs sm:text-sm text-green-700 hover:text-green-800 font-medium flex items-center gap-1 shrink-0">
                   View all <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                 </Link>
               </div>
@@ -151,7 +158,7 @@ export default async function HomePage() {
                   <h2 className="text-lg sm:text-2xl font-bold text-slate-900">New Arrivals</h2>
                   <p className="text-slate-500 text-xs sm:text-sm mt-0.5 sm:mt-1">Fresh products just added</p>
                 </div>
-                <Link href="/products?newArrival=true" className="text-xs sm:text-sm text-blue-600 hover:text-blue-700 font-medium flex items-center gap-1 shrink-0">
+                <Link href="/products?newArrival=true" className="text-xs sm:text-sm text-green-700 hover:text-green-800 font-medium flex items-center gap-1 shrink-0">
                   View all <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                 </Link>
               </div>

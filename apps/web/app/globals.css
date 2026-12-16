@@ -1,10 +1,10 @@
 @import "tailwindcss";
 
 @theme {
-  --color-primary: var(--theme-primary, #4f46e5);
-  --color-primary-dark: var(--theme-primary-dark, #4338ca);
-  --color-primary-light: var(--theme-primary-light, #eef2ff);
-  --color-secondary: var(--theme-secondary, #7c3aed);
+  --color-primary: var(--theme-primary, #05b966);
+  --color-primary-dark: var(--theme-primary-dark, #039550);
+  --color-primary-light: var(--theme-primary-light, #e9fbe9);
+  --color-secondary: var(--theme-secondary, #0d8c51);
   --color-accent: #f59e0b;
   --color-surface: #ffffff;
   --color-background: #f8f9fc;
@@ -79,7 +79,7 @@ input, textarea, select {
 .line-clamp-3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* Focus ring */
-:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
+:focus-visible { outline: 2px solid #05b966; outline-offset: 2px; }
 
 /* Smooth transitions */
 a, button { transition: all 0.15s ease; }

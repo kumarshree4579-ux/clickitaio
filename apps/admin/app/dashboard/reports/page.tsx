@@ -1,7 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-
-const API = process.env.API_URL;
+import API from '../../../lib/api';
 const token = () => localStorage.getItem('token');
 
 export default function ReportsPage() {

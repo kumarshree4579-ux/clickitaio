@@ -19,16 +19,16 @@ export default function SplashLoader() {
     >
       {/* Logo */}
       <img
-        src="/logo192.png"
-        alt="Daily Basket"
+        src="/clickit-logo.webp"
+        alt="Clickit"
         className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-contain"
       />
 
       {/* Brand name */}
       <div className="mt-4 text-center">
         <h1 className="text-lg sm:text-xl font-extrabold tracking-tight">
-          <span className="text-primary">Daily</span>
-          <span className="text-gray-900"> Basket</span>
+          <span className="text-gray-900">Click</span>
+          <span className="text-primary">it</span>
         </h1>
       </div>
 

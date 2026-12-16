@@ -2,8 +2,7 @@
 import { useRef, useState } from 'react';
 import { processAndUpload, UploadProgress } from '../../../lib/imageProcessor';
 import * as XLSX from 'xlsx';
-
-const API = process.env.API_URL;
+import API from '../../../lib/api';
 const token = () => localStorage.getItem('token') || '';
 
 export default function ImportPage() {

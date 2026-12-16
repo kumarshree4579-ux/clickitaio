@@ -3,11 +3,15 @@ import { loadEnvConfig } from "@next/env";
 
 const projectDir = process.cwd();
 loadEnvConfig(projectDir);
+const configuredApiUrl = process.env.API_URL?.trim();
+if (!configuredApiUrl) {
+  throw new Error('API_URL must be set in apps/web/.env or the deployment environment');
+}
+const apiUrl = configuredApiUrl.replace(/\/+$/, '');
 
 const nextConfig: NextConfig = {
   transpilePackages: ['@ecom/shared'],
   env: {
-    API_URL: process.env.API_URL,
     SITE_URL: process.env.SITE_URL,
   },
   images: {
@@ -27,7 +31,7 @@ const nextConfig: NextConfig = {
     return [
       {
         source: '/api/:path*',
-        destination: `${process.env.API_URL || 'http://127.0.0.1:4000'}/:path*`,
+        destination: `${apiUrl}/:path*`,
       },
     ];
   },

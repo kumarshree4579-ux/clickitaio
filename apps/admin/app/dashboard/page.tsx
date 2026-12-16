@@ -2,8 +2,8 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { apiFetch } from '../../lib/apiFetch';
+import API from '../../lib/api';
 
-const API = process.env.API_URL;
 
 export default function DashboardPage() {
   const [summary, setSummary] = useState<any>(null);

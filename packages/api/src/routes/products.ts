@@ -1,4 +1,6 @@
 import { Router, Request, Response } from 'express';
+import { Types } from 'mongoose';
+import { Category } from '../models/category';
 import { Product } from '../models/product';
 import { requireAuth, requireRole, AuthedRequest } from '../middleware/auth';
 import { validate, ProductSchema } from '../utils/validation';
@@ -11,7 +13,18 @@ router.get('/', async (req: Request, res: Response) => {
     const skip = (parseInt(page) - 1) * parseInt(limit);
     const filter: any = { status };
     if (q) filter.$text = { $search: q };
-    if (category) filter.category = category;
+    if (category) {
+      const categoryValue = String(category);
+      if (Types.ObjectId.isValid(categoryValue)) {
+        filter.category = categoryValue;
+      } else {
+        const categoryRecord = await Category.findOne({ slug: categoryValue }).select('_id').lean();
+        if (!categoryRecord) {
+          return res.json({ items: [], total: 0, page: parseInt(page), limit: parseInt(limit) });
+        }
+        filter.category = categoryRecord._id;
+      }
+    }
     if (subCategory) filter.subCategory = subCategory;
     if (brand) filter.brand = brand;
     if (featured === 'true') filter.isFeatured = true;

@@ -1,7 +1,7 @@
 import { Resend } from 'resend';
 
 const FROM = process.env.FROM_EMAIL || 'onboarding@resend.dev';
-const STORE_NAME = 'Ecom Store';
+const STORE_NAME = 'Clickit';
 
 const client = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
@@ -25,7 +25,7 @@ export async function sendOtpEmail(email: string, otp: string) {
   }
   await send(email, `Your ${STORE_NAME} verification code`, `
     <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:32px">
-      <h2 style="color:#2563eb">${STORE_NAME}</h2>
+      <h2 style="color:#05b966">${STORE_NAME}</h2>
       <p>Your verification code is:</p>
       <div style="font-size:36px;font-weight:bold;letter-spacing:8px;color:#111;margin:24px 0">${otp}</div>
       <p style="color:#6b7280;font-size:13px">Expires in 10 minutes. Do not share this code.</p>
@@ -39,7 +39,7 @@ export async function sendOrderConfirmationEmail(email: string, order: any) {
 
   await send(email, `Order Confirmed - #${order.orderNumber}`, `
     <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:32px">
-      <h2 style="color:#2563eb">${STORE_NAME}</h2>
+      <h2 style="color:#05b966">${STORE_NAME}</h2>
       <h3>🎉 Your order has been placed!</h3>
       <p>Order Number: <strong>#${order.orderNumber}</strong></p>
       <table style="width:100%;border-collapse:collapse;margin:16px 0">
@@ -67,7 +67,7 @@ export async function sendOrderStatusEmail(email: string, orderNumber: string, s
 
   await send(email, `Order #${orderNumber} — ${status.replace(/_/g, ' ')}`, `
     <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:32px">
-      <h2 style="color:#2563eb">${STORE_NAME}</h2>
+      <h2 style="color:#05b966">${STORE_NAME}</h2>
       <h3>Order Update</h3>
       <p>Order: <strong>#${orderNumber}</strong></p>
       <p style="font-size:16px">${message}</p>

@@ -13,7 +13,7 @@ import GlobalHeader from '../components/GlobalHeader';
 const geist = Geist({ variable: '--font-geist-sans', subsets: ['latin'] });
 
 export const viewport: Viewport = {
-  themeColor: '#2563eb',
+  themeColor: '#05c56a',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
@@ -23,36 +23,40 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title: {
-    default: 'Daily Basket',
-    template: '%s | Daily Basket',
+    default: 'Clickit',
+    template: '%s | Clickit',
   },
-  description: 'Your one-stop shop for everything you need',
+  description: 'Shop everyday essentials with Clickit E-Commerce Private Limited.',
   manifest: '/manifest.json',
   icons: {
-    icon: '/logo192.png',
-    apple: '/logo192.png',
+    icon: '/clickit-logo.webp',
+    apple: '/clickit-logo.webp',
   },
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'Daily Basket',
+    title: 'Clickit',
   },
   openGraph: {
     type: 'website',
-    siteName: 'Daily Basket',
-    title: 'Daily Basket',
-    description: 'Your one-stop shop for everything you need',
+    siteName: 'Clickit',
+    title: 'Clickit',
+    description: 'Shop everyday essentials with Clickit.',
   },
 };
 
 
 async function getSettings() {
+  const configuredApiUrl = process.env.API_URL?.trim();
+  if (!configuredApiUrl) {
+    throw new Error('API_URL must be configured to load storefront settings');
+  }
+  const apiUrl = configuredApiUrl.replace(/\/+$/, '');
+
   try {
-    // using absolute URL for server-side fetch
-    const apiUrl = process.env.API_URL || 'http://127.0.0.1:4000';
     const res = await fetch(`${apiUrl}/settings/public`, {
       cache: 'no-store',
-      signal: AbortSignal.timeout(3000)
+      signal: AbortSignal.timeout(10000)
     });
     if (!res.ok) return null;
     return await res.json();
@@ -63,18 +67,22 @@ async function getSettings() {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const settings = await getSettings();
+  const savedPrimary = settings?.appTheme?.primaryColor;
+  const savedSecondary = settings?.appTheme?.secondaryColor;
+  const primaryColor = savedPrimary === '#4f39f6' ? '#05b966' : savedPrimary || '#05b966';
+  const secondaryColor = savedSecondary === '#615fff' ? '#0d8c51' : savedSecondary || '#0d8c51';
 
   const themeStyles = settings?.appTheme ? {
-    '--theme-primary': settings.appTheme.primaryColor || '#4f46e5',
-    '--theme-primary-dark': settings.appTheme.primaryColor || '#4338ca',
-    '--theme-primary-light': settings.appTheme.primaryColor ? `${settings.appTheme.primaryColor}20` : '#eef2ff',
-    '--theme-secondary': settings.appTheme.secondaryColor || '#7c3aed',
+    '--theme-primary': primaryColor,
+    '--theme-primary-dark': primaryColor === '#05b966' ? '#039550' : primaryColor,
+    '--theme-primary-light': savedPrimary ? `${primaryColor}20` : '#e9fbe9',
+    '--theme-secondary': secondaryColor,
     '--bg-image': settings.backgroundImage ? `url(${settings.backgroundImage})` : 'none',
   } as React.CSSProperties : {
-    '--theme-primary': '#4f46e5',
-    '--theme-primary-dark': '#4338ca',
-    '--theme-primary-light': '#eef2ff',
-    '--theme-secondary': '#7c3aed',
+    '--theme-primary': '#05b966',
+    '--theme-primary-dark': '#039550',
+    '--theme-primary-light': '#e9fbe9',
+    '--theme-secondary': '#0d8c51',
     '--bg-image': 'none',
   } as React.CSSProperties;
 

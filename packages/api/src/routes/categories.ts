@@ -38,10 +38,24 @@ router.get('/', async (req: Request, res: Response) => {
     }
   }
 
+  const activeProductCounts: Record<string, number> = {};
+  if (req.query.includeProductCounts === 'true') {
+    const counts = await Product.aggregate([
+      { $match: { category: { $in: catIds }, status: 'active' } },
+      { $group: { _id: '$category', count: { $sum: 1 } } },
+    ]);
+    for (const entry of counts) {
+      activeProductCounts[entry._id.toString()] = entry.count;
+    }
+  }
+
   const enriched = cats.map(cat => {
     const c = cat.toObject() as any;
     c.isFallbackImage = !c.image && !!imageMap[cat._id.toString()];
     if (!c.image) c.image = imageMap[cat._id.toString()] || null;
+    if (req.query.includeProductCounts === 'true') {
+      c.activeProductCount = activeProductCounts[cat._id.toString()] || 0;
+    }
     return c;
   });
 

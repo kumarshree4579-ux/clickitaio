@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import dotenv from 'dotenv';
+import { CLICKIT_CMS_PAGE_DEFAULTS } from './cmsPageDefaults';
 
 dotenv.config();
 
@@ -163,15 +164,7 @@ async function seed() {
 
   // ── CMS Pages ──────────────────────────────────────────
   await CmsPage.deleteMany({});
-  await CmsPage.insertMany([
-    { title: 'About Us', slug: 'about', content: '<h2>About Ecom Store</h2><p>We are a leading e-commerce platform offering the best products at unbeatable prices. Founded in 2024, we serve thousands of happy customers across India.</p><p>Our mission is to make quality products accessible to everyone.</p>', metaTitle: 'About Us | Ecom Store', metaDescription: 'Learn about Ecom Store and our mission.', isActive: true },
-    { title: 'Contact Us', slug: 'contact', content: '<h2>Contact Us</h2><p>We\'d love to hear from you!</p><p><strong>Email:</strong> support@ecom.com</p><p><strong>Phone:</strong> +91 98765 43210</p><p><strong>Hours:</strong> Mon–Sat, 9am–6pm IST</p>', metaTitle: 'Contact Us | Ecom Store', metaDescription: 'Get in touch with Ecom Store support.', isActive: true },
-    { title: 'Privacy Policy', slug: 'privacy', content: '<h2>Privacy Policy</h2><p>Your privacy is important to us. We collect only the information necessary to process your orders and improve your experience.</p><p>We never sell your personal data to third parties.</p>', metaTitle: 'Privacy Policy | Ecom Store', isActive: true },
-    { title: 'Terms & Conditions', slug: 'terms', content: '<h2>Terms & Conditions</h2><p>By using our website, you agree to these terms. All purchases are subject to product availability. Prices may change without notice.</p>', metaTitle: 'Terms & Conditions | Ecom Store', isActive: true },
-    { title: 'Refund Policy', slug: 'refund', content: '<h2>Refund Policy</h2><p>We offer a 7-day return policy on most items. Products must be unused and in original packaging. Refunds are processed within 5–7 business days.</p>', metaTitle: 'Refund Policy | Ecom Store', isActive: true },
-    { title: 'Shipping Policy', slug: 'shipping', content: '<h2>Shipping Policy</h2><p>We offer free shipping on orders above ₹500. Standard delivery takes 3–5 business days. Express delivery available at checkout.</p>', metaTitle: 'Shipping Policy | Ecom Store', isActive: true },
-    { title: 'FAQ', slug: 'faq', content: '<h2>Frequently Asked Questions</h2><h3>How do I track my order?</h3><p>Go to My Orders in your account to track your order status.</p><h3>Can I cancel my order?</h3><p>Yes, orders can be cancelled before they are shipped.</p><h3>What payment methods do you accept?</h3><p>We accept UPI, cards, net banking, and cash on delivery.</p>', metaTitle: 'FAQ | Ecom Store', isActive: true },
-  ]);
+  await CmsPage.insertMany(CLICKIT_CMS_PAGE_DEFAULTS);
   console.log('✓ CMS Pages created');
 
   console.log('\n✅ Seed complete!\n');

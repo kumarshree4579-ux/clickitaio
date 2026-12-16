@@ -151,7 +151,7 @@ export default function CheckoutPage() {
           key: data.razorpayKeyId,
           amount: total * 100,
           currency: 'INR',
-          name: 'Ecom Store',
+          name: 'Clickit',
           order_id: data.razorpayOrderId,
           handler: async (response: any) => {
             const verifyRes = await apiFetch('/orders/verify-payment', {

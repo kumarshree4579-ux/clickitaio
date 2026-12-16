@@ -1,8 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-
-
-const API = process.env.API_URL;
+import API from '../../../lib/api';
 const token = () => localStorage.getItem('token');
 const empty = { title: '', slug: '', content: '', metaTitle: '', metaDescription: '', isActive: true };
 
@@ -121,8 +119,31 @@ export default function AdminPagesPage() {
     load();
   }
 
-  function openEdit(p: any) {
-    setForm(p); setEditing(p._id); setShowForm(true); setTab('visual');
+  async function openEdit(p: any) {
+    try {
+      const res = await fetch(`${API}/pages/${encodeURIComponent(p.slug)}`, {
+        headers: { Authorization: `Bearer ${token()}` },
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        alert(data.error || `Unable to load page (HTTP ${res.status})`);
+        return;
+      }
+
+      const page = await res.json();
+      if (typeof page.content !== 'string') {
+        alert('Page content is missing from the API response.');
+        return;
+      }
+
+      setForm(page);
+      setEditing(page._id);
+      setShowForm(true);
+      setTab('visual');
+    } catch (error) {
+      console.error('Failed to load CMS page for editing:', error);
+      alert('Unable to load page content. Please try again.');
+    }
   }
 
   function openNew() {

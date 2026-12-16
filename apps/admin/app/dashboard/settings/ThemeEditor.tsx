@@ -2,8 +2,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import ReactCrop, { Crop, PixelCrop, centerCrop, makeAspectCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
-
-const API = process.env.API_URL;
+import API from '../../../lib/api';
 const token = () => localStorage.getItem('token') || '';
 
 // Mockup Component for Live Preview
@@ -129,8 +128,8 @@ function DraggableMockup({ primaryColor, secondaryColor, bgImage, onClose }: any
 
 export default function ThemeEditor({ initialTheme, initialBgImage, savedThemes = [], onSave }: any) {
   const [draft, setDraft] = useState({
-    primaryColor: initialTheme?.primaryColor || '#4f46e5',
-    secondaryColor: initialTheme?.secondaryColor || '#7c3aed',
+    primaryColor: initialTheme?.primaryColor === '#4f39f6' ? '#05b966' : initialTheme?.primaryColor || '#05b966',
+    secondaryColor: initialTheme?.secondaryColor === '#615fff' ? '#0d8c51' : initialTheme?.secondaryColor || '#0d8c51',
     activeThemeName: initialTheme?.activeThemeName || 'default',
     backgroundImage: initialBgImage || '',
   });

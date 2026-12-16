@@ -48,8 +48,8 @@ const StoreSettingsSchema = new Schema<IStoreSettings>({
     isActive: { type: Boolean, default: true },
   }],
   appTheme: {
-    primaryColor: { type: String, default: '#4f46e5' },
-    secondaryColor: { type: String, default: '#7c3aed' },
+    primaryColor: { type: String, default: '#05b966' },
+    secondaryColor: { type: String, default: '#0d8c51' },
     activeThemeName: { type: String, default: 'default' },
   },
   savedThemes: [{

@@ -1,9 +1,23 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export default function FadeImage({ src, alt, className, ...props }: React.ImgHTMLAttributes<HTMLImageElement>) {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(false);
+  const imageRef = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    const image = imageRef.current;
+    if (!image) return;
+
+    if (image.complete) {
+      setLoaded(image.naturalWidth > 0);
+      setError(image.naturalWidth === 0);
+    } else {
+      setLoaded(false);
+      setError(false);
+    }
+  }, [src]);
 
   if (error || !src) {
     return (
@@ -17,6 +31,7 @@ export default function FadeImage({ src, alt, className, ...props }: React.ImgHT
 
   return (
     <img
+      ref={imageRef}
       src={src}
       alt={alt}
       onLoad={() => setLoaded(true)}

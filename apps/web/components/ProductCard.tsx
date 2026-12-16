@@ -75,7 +75,7 @@ export default function ProductCard({ product, compact = false }: Props) {
 
   return (
     <Link href={`/products/${product._id}`}
-      className="group bg-white rounded-xl sm:rounded-2xl overflow-hidden border border-gray-100 hover:border-indigo-200 hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200 flex flex-col">
+      className="group bg-white rounded-xl sm:rounded-2xl overflow-hidden border border-gray-100 hover:border-green-200 hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200 flex flex-col">
 
       {/* Image Container */}
       <div 

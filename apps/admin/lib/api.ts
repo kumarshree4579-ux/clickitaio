@@ -1,5 +1,13 @@
-const API = process.env.API_URL;
-if (!API) {
-  throw new Error('API_URL is not defined in environment');
+function getApiBaseUrl(): string {
+  if (typeof window !== 'undefined') return '/api';
+
+  const apiUrl = process.env.API_URL?.trim();
+  if (!apiUrl) {
+    throw new Error('API_URL must be configured for server-side admin API requests');
+  }
+  return apiUrl.replace(/\/+$/, '');
 }
-export default API as string;
+
+const API = getApiBaseUrl();
+
+export default API;
