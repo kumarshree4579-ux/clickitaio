@@ -424,6 +424,39 @@ export default function SettingsPage() {
 
         <div className={activeTab === 'general' ? 'block' : 'hidden'}>
           <div className="max-w-3xl space-y-6">
+            <Card title="Store Availability" desc="Pause the customer-facing storefront while you make updates. The Admin panel stays available.">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-4 rounded-lg border border-gray-100 bg-gray-50/50 p-3">
+                  <div>
+                    <p className="text-sm font-medium text-gray-800">Maintenance Mode</p>
+                    <p className="text-xs text-gray-500">Visitors will see a maintenance notice instead of the storefront.</p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(settings.maintenanceMode)}
+                    aria-label="Maintenance Mode"
+                    onClick={() => setSettings((s: any) => ({ ...s, maintenanceMode: !s.maintenanceMode }))}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 ${settings.maintenanceMode ? 'bg-red-500' : 'bg-gray-200'}`}
+                  >
+                    <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${settings.maintenanceMode ? 'translate-x-5' : 'translate-x-0'}`} />
+                  </button>
+                </div>
+                <div>
+                  <label htmlFor="maintenance-message" className="mb-1 block text-xs font-medium text-gray-700">Message shown to visitors</label>
+                  <textarea
+                    id="maintenance-message"
+                    className={inp}
+                    rows={3}
+                    maxLength={300}
+                    value={settings.maintenanceMessage || ''}
+                    onChange={e => setSettings((s: any) => ({ ...s, maintenanceMessage: e.target.value }))}
+                    placeholder="We are temporarily unavailable. Please check back soon."
+                  />
+                </div>
+              </div>
+            </Card>
+
             <Card title="General Setup" desc="Core delivery rules and store info">
             <div className="space-y-4">
               <div className="flex items-center justify-between p-3 rounded-lg border border-gray-100 bg-gray-50/50">

@@ -39,6 +39,8 @@ router.get('/public', async (_req: Request, res: Response) => {
     storeLocation: s.storeLocation,
     estimatedDeliveryMinutes: s.estimatedDeliveryMinutes,
     isDeliveryEnabled: s.isDeliveryEnabled,
+    maintenanceMode: s.maintenanceMode,
+    maintenanceMessage: s.maintenanceMessage,
     minOrderAmount: s.minOrderAmount,
     freeDeliveryAbove: s.freeDeliveryAbove,
     deliveryCharge: s.deliveryCharge,
