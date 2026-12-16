@@ -1,0 +1,19 @@
+{
+  "name": "Clickit Admin",
+  "short_name": "Clickit Admin",
+  "description": "Clickit store management and order notifications.",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#4f46e5",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/clickit-logo.webp",
+      "sizes": "240x240",
+      "type": "image/webp",
+      "purpose": "any maskable"
+    }
+  ]
+}

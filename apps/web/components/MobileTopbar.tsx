@@ -8,7 +8,7 @@ type TopbarTab = {
   label: string;
   categorySlug?: string;
   categorySlugs?: string[];
-  isActive: boolean;
+  isActive?: boolean;
 };
 
 function getCategorySlugs(tab: TopbarTab): string[] {
@@ -28,23 +28,43 @@ export default function MobileTopbar() {
   const [tabs, setTabs] = useState<TopbarTab[]>([]);
 
   useEffect(() => {
-    fetch(`${API}/settings/public`)
-      .then(res => {
-        if (!res.ok) throw new Error('API down');
-        return res.json();
-      })
-      .then(data => {
-        if (data?.topbarTabs) setTabs(data.topbarTabs);
-      })
-      .catch(err => console.error('Failed to load topbar tabs:', err));
-  }, []);
+    if (pathname !== '/' && pathname !== '/products') return;
+    let active = true;
+    let latestRequest = 0;
+    const loadTabs = async () => {
+      const request = ++latestRequest;
+      try {
+        const response = await fetch(`${API}/settings/public`, { cache: 'no-store' });
+        if (!response.ok) throw new Error(`Failed to load storefront tabs (${response.status}).`);
+        const data = await response.json();
+        if (!Array.isArray(data?.topbarTabs)) throw new Error('Public settings response did not include storefront tabs.');
+        if (active && request === latestRequest) {
+          setTabs(data.topbarTabs.map((tab: TopbarTab) => ({ ...tab, isActive: tab.isActive !== false })));
+        }
+      } catch (error) {
+        console.error('Failed to load topbar tabs:', error);
+      }
+    };
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') void loadTabs();
+    };
+
+    void loadTabs();
+    window.addEventListener('focus', loadTabs);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', loadTabs);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [pathname]);
 
   // Show on homepage and products page only
   if (pathname !== '/' && pathname !== '/products') return null;
 
   const currentCat = searchParams?.get('category') || '';
   const currentCategories = currentCat.split(',').filter(Boolean).sort();
-  const activeTabs = tabs?.filter(t => t.isActive) || [];
+  const activeTabs = tabs.filter(t => t.isActive !== false);
   if (activeTabs.length === 0) return null;
 
   return (

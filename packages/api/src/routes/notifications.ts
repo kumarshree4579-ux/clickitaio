@@ -3,9 +3,66 @@ import { DeviceToken } from '../models/deviceToken';
 import { requireAuth, requireRole, optionalAuth, AuthedRequest } from '../middleware/auth';
 import { sse } from '../services/sse';
 import { Expo } from 'expo-server-sdk';
+import { WebPushSubscription } from '../models/webPushSubscription';
+import { getWebPushPublicKey } from '../services/webPush';
 
 const router = Router();
 const expo = new Expo();
+
+router.get('/web-push-public-key', (_req: Request, res: Response) => {
+  try {
+    return res.json({ publicKey: getWebPushPublicKey() });
+  } catch (error) {
+    console.error('Web Push is not configured:', error);
+    return res.status(503).json({ error: 'Background notifications are not configured on the server.' });
+  }
+});
+
+router.post('/web-push-subscription', requireAuth, requireRole('super_admin', 'order_manager'), async (req: AuthedRequest, res: Response) => {
+  const { endpoint, keys } = req.body || {};
+  if (
+    typeof endpoint !== 'string'
+    || !endpoint.startsWith('https://')
+    || typeof keys?.p256dh !== 'string'
+    || typeof keys?.auth !== 'string'
+  ) {
+    return res.status(400).json({ error: 'A valid browser push subscription is required.' });
+  }
+
+  try {
+    await WebPushSubscription.findOneAndUpdate(
+      { endpoint },
+      {
+        $set: {
+          userId: req.user!.sub,
+          endpoint,
+          keys: { p256dh: keys.p256dh, auth: keys.auth },
+          userAgent: req.get('user-agent') || '',
+        },
+      },
+      { upsert: true, new: true, runValidators: true },
+    );
+    return res.json({ success: true });
+  } catch (error) {
+    console.error('Failed to save browser push subscription:', error);
+    return res.status(500).json({ error: 'Failed to enable background notifications.' });
+  }
+});
+
+router.delete('/web-push-subscription', requireAuth, requireRole('super_admin', 'order_manager'), async (req: AuthedRequest, res: Response) => {
+  const { endpoint } = req.body || {};
+  if (typeof endpoint !== 'string') {
+    return res.status(400).json({ error: 'A browser push endpoint is required.' });
+  }
+
+  try {
+    await WebPushSubscription.deleteOne({ endpoint, userId: req.user!.sub });
+    return res.json({ success: true });
+  } catch (error) {
+    console.error('Failed to remove browser push subscription:', error);
+    return res.status(500).json({ error: 'Failed to disable background notifications.' });
+  }
+});
 
 // Register a new device push token
 router.post('/push-token', optionalAuth, async (req: AuthedRequest, res: Response) => {

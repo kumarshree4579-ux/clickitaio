@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, useCallback, Suspense } from 'react';
 import Sidebar from '../../components/Sidebar';
 import PageLoader from '../../components/PageLoader';
 import ImageGuidePanel from '../../components/ImageGuide';
+import WebPushEnrollmentOnLoad from './WebPushEnrollmentOnLoad';
 import { apiFetch } from '../../lib/apiFetch';
 import API from '../../lib/api';
 
@@ -185,10 +186,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   // SSE connection
   useEffect(() => {
-    if ('Notification' in window && Notification.permission === 'default') {
-      Notification.requestPermission();
-    }
-
     const t = token();
     if (!t) return;
 
@@ -198,7 +195,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       try {
         const order = JSON.parse(e.data);
         if ('Notification' in window && Notification.permission === 'granted') {
-          new Notification('New Order Received!', { body: `Order #${order.orderNumber} — ₹${order.total?.toLocaleString('en-IN')}` });
+          new Notification('New Order Received!', {
+            body: `Order #${order.orderNumber} — ₹${order.total?.toLocaleString('en-IN')}`,
+            tag: `new-order-${order._id}`,
+          });
         }
         window.dispatchEvent(new CustomEvent('admin:new_order', { detail: order }));
         setPendingOrders(prev => [...prev, order]);
@@ -237,6 +237,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       {/* Route change progress bar */}
       <PageLoader />
+      <WebPushEnrollmentOnLoad />
 
       {/* New Order Accept Modal */}
       {currentOrder && (

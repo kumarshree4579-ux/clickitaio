@@ -26,6 +26,7 @@
     "razorpay": "^2.9.8",
     "resend": "^4.8.0",
     "streamifier": "^0.1.1",
+    "web-push": "^4.0.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {
@@ -37,6 +38,7 @@
     "@types/mongoose": "^5.11.97",
     "@types/multer": "^1.4.7",
     "@types/node": "^20.3.1",
+    "@types/web-push": "^3.6.4",
     "ts-node-dev": "^2.0.0",
     "typescript": "^5.4.2"
   }

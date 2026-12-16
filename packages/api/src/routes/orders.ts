@@ -12,6 +12,7 @@ import { sendOrderConfirmationEmail, sendOrderStatusEmail } from '../utils/maile
 import { validate, OrderSchema } from '../utils/validation';
 import { StoreSettings } from '../models/storeSettings';
 import { sse } from '../services/sse';
+import { sendNewOrderWebPush } from '../services/webPush';
 
 const router = Router();
 
@@ -91,6 +92,9 @@ router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, 
     if (paymentMethod === 'cod') {
       // Broadcast new order to admins
       sse.broadcastToAdmins('new_order', order);
+      void sendNewOrderWebPush(order).catch(error => {
+        console.error(`Failed to send background notification for order ${order.orderNumber}:`, error);
+      });
     }
 
     if (paymentMethod === 'razorpay') {
@@ -116,8 +120,13 @@ router.post('/verify-payment', requireAuth, async (req: AuthedRequest, res: Resp
       $push: { statusHistory: { status: 'confirmed', at: new Date(), note: 'Payment received' } },
     }, { new: true }).populate('customer', 'email');
 
-    // Broadcast new order to admins now that payment is confirmed
-    sse.broadcastToAdmins('new_order', order);
+    if (order) {
+      // Broadcast new order to admins now that payment is confirmed
+      sse.broadcastToAdmins('new_order', order);
+      void sendNewOrderWebPush(order).catch(error => {
+        console.error(`Failed to send background notification for order ${order.orderNumber}:`, error);
+      });
+    }
     // Deduct stock now that payment is confirmed
     if (order) {
       for (const item of order.items) {

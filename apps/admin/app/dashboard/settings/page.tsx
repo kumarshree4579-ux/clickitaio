@@ -4,6 +4,7 @@ import API from '../../../lib/api';
 const token = () => localStorage.getItem('token');
 import { apiFetch } from '../../../lib/apiFetch';
 import ThemeEditor from './ThemeEditor';
+import WebPushControl from './WebPushControl';
 
 const DEFAULT_CENTER = { lat: 20.5937, lng: 78.9629 };
 
@@ -289,25 +290,33 @@ export default function SettingsPage() {
               )}
             </div>
           </div>
-          <p className="text-sm text-gray-500 mt-1">Manage delivery zones, appearance, and configurations. Auto-saves as you type.</p>
+          <p className="text-sm text-gray-500 mt-1">Manage storefront availability, delivery, appearance, and admin preferences. Auto-saves as you type.</p>
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex space-x-1 bg-gray-100/50 p-1 rounded-xl mb-8 w-fit border border-gray-200">
+      {/* Settings sections */}
+      <div className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[
-          { id: 'delivery', name: 'Delivery & Map', icon: '📍' },
-          { id: 'general', name: 'General Config', icon: '⚙️' },
-          { id: 'notifications', name: 'Notifications', icon: '🔔' },
-          { id: 'security', name: 'Security', icon: '🔐' },
+          { id: 'delivery', name: 'Delivery Areas', description: 'Map and service zones', icon: '📍' },
+          { id: 'general', name: 'Store Setup', description: 'Status, pricing and appearance', icon: '⚙️' },
+          { id: 'notifications', name: 'Order Alerts', description: 'Sound and duration', icon: '🔔' },
+          { id: 'security', name: 'Security', description: 'Signed-in devices', icon: '🔐' },
         ].map(t => (
           <button
             key={t.id}
             onClick={() => setActiveTab(t.id)}
-            className={`px-4 py-2.5 rounded-lg text-sm font-bold transition-all flex items-center gap-2 ${activeTab === t.id ? 'bg-white text-indigo-600 shadow-sm border border-gray-200/50' : 'text-gray-500 hover:text-gray-700 hover:bg-gray-200/50'}`}
+            aria-pressed={activeTab === t.id}
+            className={`flex min-h-[76px] items-center gap-3 rounded-xl border px-3 py-3 text-left transition-all ${
+              activeTab === t.id
+                ? 'border-indigo-200 bg-white text-indigo-700 shadow-sm ring-1 ring-indigo-100'
+                : 'border-gray-200 bg-white/70 text-gray-600 hover:border-gray-300 hover:bg-white'
+            }`}
           >
-            <span>{t.icon}</span>
-            {t.name}
+            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-lg ${activeTab === t.id ? 'bg-indigo-50' : 'bg-gray-100'}`}>{t.icon}</span>
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-bold">{t.name}</span>
+              <span className="mt-0.5 block text-[11px] leading-4 text-gray-500">{t.description}</span>
+            </span>
           </button>
         ))}
       </div>
@@ -423,7 +432,7 @@ export default function SettingsPage() {
         </div>
 
         <div className={activeTab === 'general' ? 'block' : 'hidden'}>
-          <div className="max-w-3xl space-y-6">
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
             <Card title="Store Availability" desc="Pause the customer-facing storefront while you make updates. The Admin panel stays available.">
               <div className="space-y-4">
                 <div className="flex items-center justify-between gap-4 rounded-lg border border-gray-100 bg-gray-50/50 p-3">
@@ -457,83 +466,88 @@ export default function SettingsPage() {
               </div>
             </Card>
 
-            <Card title="General Setup" desc="Core delivery rules and store info">
-            <div className="space-y-4">
-              <div className="flex items-center justify-between p-3 rounded-lg border border-gray-100 bg-gray-50/50">
-                <div>
-                  <p className="text-sm font-medium text-gray-800">Accept Deliveries</p>
-                  <p className="text-xs text-gray-500">Toggle to pause ordering globally</p>
+            <Card title="General Setup" desc="Order availability, ETA, and pricing">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between p-3 rounded-lg border border-gray-100 bg-gray-50/50">
+                  <div>
+                    <p className="text-sm font-medium text-gray-800">Accept Deliveries</p>
+                    <p className="text-xs text-gray-500">Toggle to pause ordering globally</p>
+                  </div>
+                  <button onClick={() => setSettings((s: any) => ({ ...s, isDeliveryEnabled: !s.isDeliveryEnabled }))}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 ${settings.isDeliveryEnabled ? 'bg-emerald-500' : 'bg-gray-200'}`}>
+                    <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${settings.isDeliveryEnabled ? 'translate-x-5' : 'translate-x-0'}`} />
+                  </button>
                 </div>
-                <button onClick={() => setSettings((s: any) => ({ ...s, isDeliveryEnabled: !s.isDeliveryEnabled }))}
-                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 ${settings.isDeliveryEnabled ? 'bg-emerald-500' : 'bg-gray-200'}`}>
-                  <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${settings.isDeliveryEnabled ? 'translate-x-5' : 'translate-x-0'}`} />
-                </button>
-              </div>
 
-              <div>
-                <label className="text-xs font-medium text-gray-700 mb-1 block">Estimated ETA (minutes)</label>
-                <input type="number" className={inp} min={1} value={settings.estimatedDeliveryMinutes || 45}
-                  onChange={e => setSettings((s: any) => ({ ...s, estimatedDeliveryMinutes: Number(e.target.value) }))} />
-                <p className="text-xs text-gray-500 mt-1.5">Displayed as: <span className="font-semibold text-indigo-600">{formatETA(settings.estimatedDeliveryMinutes || 45)}</span></p>
-              </div>
+                <div>
+                  <label className="text-xs font-medium text-gray-700 mb-1 block">Estimated ETA (minutes)</label>
+                  <input type="number" className={inp} min={1} value={settings.estimatedDeliveryMinutes || 45}
+                    onChange={e => setSettings((s: any) => ({ ...s, estimatedDeliveryMinutes: Number(e.target.value) }))} />
+                  <p className="text-xs text-gray-500 mt-1.5">Displayed as: <span className="font-semibold text-indigo-600">{formatETA(settings.estimatedDeliveryMinutes || 45)}</span></p>
+                </div>
 
-              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-gray-100">
-                <div>
-                  <label className="text-xs font-medium text-gray-700 mb-1 block">Delivery Fee (₹)</label>
-                  <input type="number" className={inp} value={settings.deliveryCharge ?? 49}
-                    onChange={e => setSettings((s: any) => ({ ...s, deliveryCharge: Number(e.target.value) }))} />
-                </div>
-                <div>
-                  <label className="text-xs font-medium text-gray-700 mb-1 block">Free Above (₹)</label>
-                  <input type="number" className={inp} value={settings.freeDeliveryAbove ?? 500}
-                    onChange={e => setSettings((s: any) => ({ ...s, freeDeliveryAbove: Number(e.target.value) }))} />
-                </div>
-                <div className="col-span-2">
-                  <label className="text-xs font-medium text-gray-700 mb-1 block">Minimum Order Amount (₹)</label>
-                  <input type="number" className={inp} value={settings.minOrderAmount ?? 0}
-                    onChange={e => setSettings((s: any) => ({ ...s, minOrderAmount: Number(e.target.value) }))} />
+                <div className="grid grid-cols-2 gap-3 border-t border-gray-100 pt-2">
+                  <div>
+                    <label className="text-xs font-medium text-gray-700 mb-1 block">Delivery Fee (₹)</label>
+                    <input type="number" className={inp} value={settings.deliveryCharge ?? 49}
+                      onChange={e => setSettings((s: any) => ({ ...s, deliveryCharge: Number(e.target.value) }))} />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-gray-700 mb-1 block">Free Above (₹)</label>
+                    <input type="number" className={inp} value={settings.freeDeliveryAbove ?? 500}
+                      onChange={e => setSettings((s: any) => ({ ...s, freeDeliveryAbove: Number(e.target.value) }))} />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="text-xs font-medium text-gray-700 mb-1 block">Minimum Order Amount (₹)</label>
+                    <input type="number" className={inp} value={settings.minOrderAmount ?? 0}
+                      onChange={e => setSettings((s: any) => ({ ...s, minOrderAmount: Number(e.target.value) }))} />
+                  </div>
                 </div>
               </div>
+            </Card>
+
+            <div className="xl:col-span-2">
+              <Card title="Customer Messaging" desc="Custom alerts shown to users">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div>
+                    <label className="text-xs font-medium text-gray-700 mb-1 block">Delivery Message <span className="text-gray-400 font-normal">(use {'{time}'} for ETA)</span></label>
+                    <textarea className={inp} rows={2} value={settings.deliveryMessage || ''} onChange={e => setSettings((s: any) => ({ ...s, deliveryMessage: e.target.value }))} />
+                    <p className="text-xs text-gray-500 mt-1.5 bg-gray-50 p-2 rounded border border-gray-100">
+                      Preview: {(settings.deliveryMessage || '').replace('{time}', formatETA(settings.estimatedDeliveryMinutes || 45))}
+                    </p>
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-gray-700 mb-1 block">Unserviceable Area Error</label>
+                    <textarea className={inp} rows={2} value={settings.unserviceableMessage || ''}
+                      onChange={e => setSettings((s: any) => ({ ...s, unserviceableMessage: e.target.value }))} />
+                  </div>
+                </div>
+              </Card>
             </div>
-          </Card>
 
-          {/* Messaging */}
-          <Card title="Customer Messaging" desc="Custom alerts shown to users">
-            <div className="space-y-4">
-              <div>
-                <label className="text-xs font-medium text-gray-700 mb-1 block">Delivery Message <span className="text-gray-400 font-normal">(use {'{time}'} for ETA)</span></label>
-                <textarea className={inp} rows={2} value={settings.deliveryMessage || ''} onChange={e => setSettings((s: any) => ({ ...s, deliveryMessage: e.target.value }))} />
-                <p className="text-xs text-gray-500 mt-1.5 bg-gray-50 p-2 rounded border border-gray-100">
-                  Preview: {(settings.deliveryMessage || '').replace('{time}', formatETA(settings.estimatedDeliveryMinutes || 45))}
-                </p>
-              </div>
-              <div>
-                <label className="text-xs font-medium text-gray-700 mb-1 block">Unserviceable Area Error</label>
-                <textarea className={inp} rows={2} value={settings.unserviceableMessage || ''}
-                  onChange={e => setSettings((s: any) => ({ ...s, unserviceableMessage: e.target.value }))} />
-              </div>
+            <div className="xl:col-span-2">
+              <Card title="App Theme" desc="Customize web app branding and preview changes live.">
+                <ThemeEditor
+                  initialTheme={settings.appTheme}
+                  initialBgImage={settings.backgroundImage}
+                  savedThemes={settings.savedThemes}
+                  onSave={(themeUpdates: any) => {
+                    setSettings((s: any) => ({ ...s, ...themeUpdates }));
+                  }}
+                />
+              </Card>
             </div>
-          </Card>
-
-          {/* App Theme */}
-          <Card title="App Theme" desc="Customize web app branding and preview changes live.">
-            <ThemeEditor 
-              initialTheme={settings.appTheme} 
-              initialBgImage={settings.backgroundImage} 
-              savedThemes={settings.savedThemes}
-              onSave={(themeUpdates: any) => {
-                setSettings((s: any) => ({ ...s, ...themeUpdates }));
-              }} 
-            />
-          </Card>
-        </div>
+          </div>
         </div>
 
 
         
         {/* ── Notifications Tab ── */}
         <div className={activeTab === 'notifications' ? 'block' : 'hidden'}>
-          <div className="max-w-3xl">
+          <div className="max-w-3xl space-y-6">
+            <Card title="Background Mobile Alerts" desc="Receive new-order alerts on this device when the Admin page is closed.">
+              <WebPushControl />
+            </Card>
             <Card title="Order Alert Settings" desc="Configure sound and duration for new order notifications.">
               <div className="space-y-5">
                 {/* Sound Type */}

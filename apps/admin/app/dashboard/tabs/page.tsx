@@ -29,8 +29,35 @@ function getCategorySlugs(tab: TopbarTab): string[] {
   return tab.categorySlug ? [tab.categorySlug] : [];
 }
 
-function normalizeTab(tab: TopbarTab): TopbarTab {
-  const normalized = { ...tab, categorySlugs: getCategorySlugs(tab) };
+function getDescendantSlugs(categoryId: string, categories: CategoryOption[]): string[] {
+  const descendants: CategoryOption[] = [];
+  const visited = new Set([categoryId]);
+  const pending = [categoryId];
+  while (pending.length) {
+    const parentId = pending.pop();
+    if (!parentId) continue;
+    for (const category of categories) {
+      if (getParentId(category) !== parentId || visited.has(category._id)) continue;
+      visited.add(category._id);
+      descendants.push(category);
+      pending.push(category._id);
+    }
+  }
+  return descendants.map(category => category.slug);
+}
+
+function normalizeTab(tab: TopbarTab, categories: CategoryOption[]): TopbarTab {
+  const selected = new Set(getCategorySlugs(tab));
+  for (const slug of selected) {
+    const category = categories.find(option => option.slug === slug);
+    if (category) getDescendantSlugs(category._id, categories).forEach(descendantSlug => selected.add(descendantSlug));
+  }
+  const knownSlugs = new Set(categories.map(category => category.slug));
+  const categorySlugs = [
+    ...categories.filter(category => selected.has(category.slug)).map(category => category.slug),
+    ...[...selected].filter(slug => !knownSlugs.has(slug)),
+  ];
+  const normalized = { ...tab, categorySlugs };
   delete normalized.categorySlug;
   return normalized;
 }
@@ -77,14 +104,13 @@ export default function TabsPage() {
     });
   }
 
-  function toggleCategory(index: number, slug: string, checked: boolean) {
+  function toggleCategory(index: number, slugs: string[], checked: boolean) {
     updateTab(index, tab => {
-      const selected = getCategorySlugs(tab);
+      const selected = new Set(getCategorySlugs(tab));
+      slugs.forEach(slug => checked ? selected.add(slug) : selected.delete(slug));
       return {
         ...tab,
-        categorySlugs: checked
-          ? selected.includes(slug) ? selected : [...selected, slug]
-          : selected.filter(categorySlug => categorySlug !== slug),
+        categorySlugs: [...selected],
       };
     });
   }
@@ -102,7 +128,7 @@ export default function TabsPage() {
         if (cancelled) return;
         setSettings({
           ...settingsData,
-          topbarTabs: (settingsData.topbarTabs || []).map(normalizeTab),
+          topbarTabs: (settingsData.topbarTabs || []).map((tab: TopbarTab) => normalizeTab(tab, categoryData as CategoryOption[])),
         });
         setCategories(categoryData as CategoryOption[]);
       })
@@ -228,17 +254,18 @@ export default function TabsPage() {
                             <input
                               type="checkbox"
                               checked={getCategorySlugs(t).includes(root.slug)}
-                              onChange={e => toggleCategory(i, root.slug, e.target.checked)}
+                              onChange={e => toggleCategory(i, [root.slug, ...getDescendantSlugs(root._id, categories)], e.target.checked)}
                               className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
                             />
                             {root.name}
                           </label>
                           {(childrenByParent.get(root._id) || []).map(child => (
-                            <label key={child._id} className="mt-2 ml-6 flex items-center gap-2 text-sm text-gray-600">
+                            <label key={child._id} className="mt-2 ml-6 flex items-center gap-2 text-sm text-gray-600 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
                               <input
                                 type="checkbox"
                                 checked={getCategorySlugs(t).includes(child.slug)}
-                                onChange={e => toggleCategory(i, child.slug, e.target.checked)}
+                                disabled={getCategorySlugs(t).includes(root.slug)}
+                                onChange={e => toggleCategory(i, [child.slug, ...getDescendantSlugs(child._id, categories)], e.target.checked)}
                                 className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
                               />
                               {child.name}
