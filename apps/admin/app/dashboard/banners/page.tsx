@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState, useRef } from 'react';
-
+import { processImage } from '../../../lib/imageProcessor';
 import API from '../../../lib/api';
 const token = () => localStorage.getItem('token');
 const TYPES = ['slider', 'offer', 'category', 'popup', 'mobile'];
@@ -12,6 +12,7 @@ export default function BannersPage() {
   const [editing, setEditing] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
 
   async function load() {
@@ -23,16 +24,26 @@ export default function BannersPage() {
 
   async function uploadImage(file: File) {
     setUploading(true);
+    setUploadError('');
     try {
+      const processed = await processImage(file);
+      if (!processed) throw new Error('This image could not be processed. Please choose another image.');
+
       const fd = new FormData();
-      fd.append('file', file);
+      const webpName = `${file.name.replace(/\.[^.]+$/, '') || 'banner'}.webp`;
+      fd.append('file', processed.blob, webpName);
       const res = await fetch(`${API}/uploads?folder=banners`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token()}` },
         body: fd,
       });
       const data = await res.json();
-      if (data.url) setForm((f: any) => ({ ...f, image: data.url }));
+      if (!res.ok) throw new Error(data.error || 'Banner image upload failed.');
+      if (!data.url) throw new Error('The image upload did not return a URL.');
+      setForm((f: any) => ({ ...f, image: data.url }));
+    } catch (error) {
+      console.error('Banner image upload failed:', error);
+      setUploadError(error instanceof Error ? error.message : 'Banner image upload failed. Please try again.');
     } finally {
       setUploading(false);
     }
@@ -86,8 +97,9 @@ export default function BannersPage() {
             <label className="block text-xs font-medium text-gray-500 mb-1">Banner Image</label>
             <p className="text-[11px] text-gray-400 mb-2 flex items-center gap-1.5">
               <svg className="w-3.5 h-3.5 shrink-0 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-              Recommended: 16:9 ratio, 1920&times;1080px, max 3MB
+              Recommended: 16:9 ratio, 1600&times;900px. Uploads are resized and compressed to WebP.
             </p>
+            {uploadError && <p role="alert" className="mb-2 text-xs text-red-600">{uploadError}</p>}
             {form.image && (
               <div className="relative mb-2">
                 <img src={form.image} alt="preview" className="w-full h-36 object-cover rounded-lg" onError={e => (e.currentTarget.style.display = 'none')} />
@@ -100,11 +112,15 @@ export default function BannersPage() {
                 className="flex-1 border rounded-lg px-3 py-2 text-sm" />
               <button onClick={() => fileRef.current?.click()} disabled={uploading}
                 className="border rounded-lg px-3 py-2 text-sm text-indigo-600 hover:bg-indigo-50 disabled:opacity-50 whitespace-nowrap">
-                {uploading ? '...' : '📁 Upload'}
+                {uploading ? 'Processing...' : '📁 Upload'}
               </button>
             </div>
             <input ref={fileRef} type="file" accept="image/*" className="hidden"
-              onChange={e => e.target.files?.[0] && uploadImage(e.target.files[0])} />
+              onChange={e => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void uploadImage(file);
+              }} />
           </div>
 
           <input placeholder="Link URL (optional)" value={form.link} onChange={e => setForm((f: any) => ({ ...f, link: e.target.value }))}

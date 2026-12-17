@@ -61,7 +61,7 @@ export default function AccountPage() {
   }
 
   if (!user) return (
-    <div className="bg-gray-50 min-h-screen">
+    <div className="bg-gray-50 min-h-screen pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-12">
       <main className="max-w-2xl mx-auto px-4 sm:px-6 py-6 space-y-6">
         <div className="h-14 bg-gray-200 rounded-xl animate-pulse mb-6" />
         <div className="h-24 bg-gray-200 rounded-2xl animate-pulse" />
@@ -85,16 +85,16 @@ export default function AccountPage() {
   ];
 
   return (
-    <div className="bg-gray-50 min-h-screen pb-[calc(5rem+env(safe-area-inset-bottom))]">
+    <div className="bg-gray-50 min-h-screen pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-12">
       <main className="max-w-2xl mx-auto">
 
         {/* Sticky Top Bar */}
-        <div className="sticky top-0 z-40 bg-white border-b border-gray-100 px-4 py-3.5 flex items-center justify-between shadow-sm">
+        <div className="sticky top-0 z-40 bg-white border-b border-gray-100 h-14 px-4 sm:px-6 flex items-center justify-between shadow-sm">
           <div className="flex items-center gap-3">
-            <h1 className="text-[17px] font-black text-black tracking-tight">Account</h1>
+            <h1 className="text-[17px] font-bold text-gray-900 tracking-tight">Account</h1>
           </div>
           {!editing && (
-            <button onClick={() => setEditing(true)} className="text-xs text-black bg-gray-100 px-3 py-1.5 rounded-lg hover:bg-gray-200 transition-colors font-bold">
+            <button onClick={() => setEditing(true)} className="text-xs text-primary-dark bg-primary-light px-3 py-1.5 rounded-lg hover:bg-primary hover:text-white transition-colors font-bold">
               Edit Profile
             </button>
           )}
@@ -103,41 +103,41 @@ export default function AccountPage() {
         <div className="p-3 sm:p-4">
           {/* Profile Card Area */}
           {!editing ? (
-            <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm flex items-center gap-4">
-              <div className="w-16 h-16 rounded-full bg-black flex items-center justify-center text-white text-2xl font-black shrink-0">
+            <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-4">
+              <div className="w-16 h-16 rounded-full bg-primary-light flex items-center justify-center text-primary text-2xl font-bold shrink-0">
                 {(user.name || user.email || 'C')[0].toUpperCase()}
               </div>
               <div className="flex-1 min-w-0">
-                <h2 className="text-[16px] font-black text-black truncate">{user.name || 'Customer'}</h2>
-                <p className="text-gray-600 text-[13px] font-medium truncate mt-0.5">{user.email}</p>
-                {user.mobile && <p className="text-black text-[12px] mt-1.5 font-bold bg-gray-50 inline-block px-2 py-0.5 rounded-md border border-gray-100">{user.mobile}</p>}
+                <h2 className="text-[16px] font-bold text-gray-900 truncate">{user.name || 'Customer'}</h2>
+                <p className="text-gray-500 text-[13px] font-medium truncate mt-0.5">{user.email}</p>
+                {user.mobile && <p className="text-primary-dark text-[12px] mt-1.5 font-semibold bg-primary-light inline-block px-2 py-0.5 rounded-md">{user.mobile}</p>}
               </div>
             </div>
           ) : (
-            <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm space-y-3">
-              <h3 className="font-black text-black text-[15px]">Edit Profile</h3>
-              {error && <div className="text-black text-xs font-bold bg-gray-100 border border-gray-300 p-2 rounded-lg">{error}</div>}
+            <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm space-y-3">
+              <h3 className="font-bold text-gray-900 text-[15px]">Edit Profile</h3>
+              {error && <div role="alert" className="text-red-700 text-xs font-medium bg-red-50 border border-red-100 p-3 rounded-lg">{error}</div>}
 
               <div className="space-y-2.5">
                 <input
                   placeholder="Full Name"
                   value={name}
                   onChange={e => setName(e.target.value)}
-                  className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm font-medium text-black focus:outline-none focus:ring-1 focus:ring-black focus:border-black transition-colors"
+                  className="w-full border border-gray-200 rounded-xl px-4 py-3 text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary-light focus:border-primary transition-all"
                 />
                 <input
                   placeholder="Mobile Number"
                   value={mobile}
                   onChange={e => setMobile(e.target.value)}
-                  className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm font-medium text-black focus:outline-none focus:ring-1 focus:ring-black focus:border-black transition-colors"
+                  className="w-full border border-gray-200 rounded-xl px-4 py-3 text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary-light focus:border-primary transition-all"
                 />
               </div>
 
               <div className="flex gap-2 pt-2">
-                <button onClick={saveProfile} disabled={saving} className="flex-1 bg-black text-white py-2.5 rounded-xl text-sm font-bold hover:bg-gray-900 active:scale-95 transition-all disabled:opacity-50">
+                <button onClick={saveProfile} disabled={saving} className="flex-1 bg-primary text-white py-3 rounded-xl text-sm font-bold hover:bg-primary-dark active:scale-[0.98] transition-all disabled:opacity-50">
                   {saving ? 'Saving...' : 'Save Changes'}
                 </button>
-                <button onClick={() => setEditing(false)} className="flex-1 bg-gray-100 text-black py-2.5 rounded-xl text-sm font-bold hover:bg-gray-200 active:scale-95 transition-all border border-gray-200">
+                <button onClick={() => setEditing(false)} className="flex-1 bg-white text-gray-700 py-3 rounded-xl text-sm font-semibold hover:bg-gray-50 active:scale-[0.98] transition-all border border-gray-200">
                   Cancel
                 </button>
               </div>
@@ -146,37 +146,37 @@ export default function AccountPage() {
 
           {/* Menu List */}
           <div className="mt-4 space-y-2">
-            <h4 className="text-[11px] font-black text-gray-400 uppercase tracking-wider px-1 mb-2">Preferences & Info</h4>
+            <h4 className="text-[11px] font-bold text-gray-400 uppercase tracking-wider px-1 mb-2">Preferences & Info</h4>
 
             {menuItems.map(item => (
-              <Link key={item.label} href={item.href} className="flex items-center justify-between p-4 bg-white rounded-xl border border-gray-200 shadow-sm hover:border-black transition-colors group">
+              <Link key={item.label} href={item.href} className="flex items-center justify-between p-4 bg-white rounded-xl border border-gray-100 shadow-sm hover:border-primary-light transition-colors group">
                 <div className="flex items-center gap-3.5">
-                  <div className="w-8 h-8 bg-gray-50 border border-gray-100 text-black rounded-lg flex items-center justify-center group-hover:bg-black group-hover:text-white transition-colors">
+                  <div className="w-9 h-9 bg-primary-light text-primary rounded-lg flex items-center justify-center group-hover:bg-primary group-hover:text-white transition-colors">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={item.icon} /></svg>
                   </div>
-                  <span className="font-bold text-black text-[14px]">{item.label}</span>
+                  <span className="font-semibold text-gray-800 text-[14px]">{item.label}</span>
                 </div>
-                <svg className="w-4 h-4 text-gray-400 group-hover:text-black transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 5l7 7-7 7" /></svg>
+                <svg className="w-4 h-4 text-gray-400 group-hover:text-primary transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 5l7 7-7 7" /></svg>
               </Link>
             ))}
 
-            <h4 className="text-[11px] font-black text-gray-400 uppercase tracking-wider px-1 mt-6 mb-2">Account Actions</h4>
+            <h4 className="text-[11px] font-bold text-gray-400 uppercase tracking-wider px-1 mt-6 mb-2">Account Actions</h4>
 
-            <button onClick={logout} className="w-full flex items-center justify-between p-4 bg-white rounded-xl border border-gray-200 shadow-sm hover:border-black transition-colors group">
+            <button onClick={logout} className="w-full flex items-center justify-between p-4 bg-white rounded-xl border border-gray-100 shadow-sm hover:border-primary-light transition-colors group">
               <div className="flex items-center gap-3.5">
-                <div className="w-8 h-8 bg-gray-50 border border-gray-100 text-black rounded-lg flex items-center justify-center group-hover:bg-gray-100 transition-colors">
+                <div className="w-9 h-9 bg-primary-light text-primary rounded-lg flex items-center justify-center group-hover:bg-primary group-hover:text-white transition-colors">
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
                 </div>
-                <span className="font-bold text-black text-[14px]">Logout</span>
+                <span className="font-semibold text-gray-800 text-[14px]">Logout</span>
               </div>
             </button>
 
-            <button onClick={deleteAccount} className="w-full flex items-center justify-between p-4 bg-white rounded-xl border border-gray-200 shadow-sm hover:bg-black hover:border-black transition-colors group mt-2">
+            <button onClick={deleteAccount} className="w-full flex items-center justify-between p-4 bg-white rounded-xl border border-red-100 shadow-sm hover:bg-red-50 transition-colors group mt-2">
               <div className="flex items-center gap-3.5">
-                <div className="w-8 h-8 bg-gray-50 border border-gray-100 text-black rounded-lg flex items-center justify-center group-hover:bg-gray-800 group-hover:border-gray-800 group-hover:text-white transition-colors">
+                <div className="w-9 h-9 bg-red-50 text-red-600 rounded-lg flex items-center justify-center group-hover:bg-red-100 transition-colors">
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                 </div>
-                <span className="font-bold text-black group-hover:text-white text-[14px] transition-colors">Delete Account</span>
+                <span className="font-semibold text-red-700 text-[14px] transition-colors">Delete Account</span>
               </div>
             </button>
           </div>
