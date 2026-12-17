@@ -1,29 +1,34 @@
 'use client';
 import { useEffect, useState } from 'react';
 import API from '../../../lib/api';
+import ReportPeriodSelector from '../../../components/ReportPeriodSelector';
 const token = () => localStorage.getItem('token');
 
-interface SearchReportRow {
-  _id: string;
-  query: string;
-  searches: number;
-  noResultSearches?: number;
-  lastSearched: string;
+interface ReportsSummary {
+  today: { orders: number; sales: number };
+  month: { orders: number; sales: number };
+  orders: { pending: number; delivered: number; cancelled: number };
+  customers: number;
+  products: { total: number; outOfStock: number };
 }
 
-interface SearchReport {
-  searches: number;
-  noResultSearches: number;
-  trends: SearchReportRow[];
-  noResults: SearchReportRow[];
+interface SalesReportRow {
+  _id: string;
+  revenue: number;
+  orders: number;
+}
+
+interface TopSellingProduct {
+  _id: string;
+  name: string;
+  totalQty: number;
+  totalRevenue: number;
 }
 
 export default function ReportsPage() {
-  const [summary, setSummary] = useState<any>(null);
-  const [sales, setSales] = useState<any[]>([]);
-  const [topProducts, setTopProducts] = useState<any[]>([]);
-  const [searchReport, setSearchReport] = useState<SearchReport | null>(null);
-  const [searchReportError, setSearchReportError] = useState('');
+  const [summary, setSummary] = useState<ReportsSummary | null>(null);
+  const [sales, setSales] = useState<SalesReportRow[]>([]);
+  const [topProducts, setTopProducts] = useState<TopSellingProduct[]>([]);
   const [days, setDays] = useState(30);
 
   useEffect(() => {
@@ -34,31 +39,6 @@ export default function ReportsPage() {
 
   useEffect(() => {
     fetch(`${API}/reports/sales?days=${days}`, { headers: { Authorization: `Bearer ${token()}` } }).then(r => r.json()).then(setSales);
-  }, [days]);
-
-  useEffect(() => {
-    let active = true;
-    fetch(`${API}/reports/searches?days=${days}&limit=50`, {
-      headers: { Authorization: `Bearer ${token()}` },
-    })
-      .then(async response => {
-        if (!response.ok) throw new Error('Failed to load search trends');
-        return response.json();
-      })
-      .then(data => {
-        if (active) {
-          setSearchReport(data);
-          setSearchReportError('');
-        }
-      })
-      .catch(error => {
-        if (active) {
-          setSearchReport(null);
-          setSearchReportError(error.message || 'Failed to load search trends');
-        }
-      });
-
-    return () => { active = false; };
   }, [days]);
 
   if (!summary) return <div className="flex items-center justify-center h-64 text-gray-400">Loading...</div>;
@@ -80,7 +60,7 @@ export default function ReportsPage() {
 
   return (
     <div className="space-y-8">
-      <h1 className="text-2xl font-bold text-gray-800">Reports & Analytics</h1>
+      <h1 className="text-2xl font-bold text-gray-800">Reports Overview</h1>
 
       {/* Stats Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
@@ -99,14 +79,7 @@ export default function ReportsPage() {
       <div className="bg-white rounded-xl shadow-sm p-5">
         <div className="flex items-center justify-between mb-4">
           <h2 className="font-bold text-gray-800">Revenue Chart</h2>
-          <div className="flex gap-2">
-            {[7, 14, 30, 90].map(d => (
-              <button key={d} onClick={() => setDays(d)}
-                className={`px-3 py-1 rounded-lg text-xs font-medium ${days === d ? 'bg-blue-600 text-white' : 'border hover:bg-gray-50'}`}>
-                {d}d
-              </button>
-            ))}
-          </div>
+          <ReportPeriodSelector value={days} onChange={setDays} />
         </div>
         {sales.length === 0 ? (
           <div className="h-40 flex items-center justify-center text-gray-400 text-sm">No sales data</div>
@@ -126,116 +99,6 @@ export default function ReportsPage() {
               </div>
             ))}
           </div>
-        )}
-      </div>
-
-      {/* Search analytics */}
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-xl font-bold text-gray-800">Search Trends</h2>
-            <p className="text-xs text-gray-500">Searches submitted from the storefront in the selected period</p>
-          </div>
-          <div className="flex gap-1.5">
-            {[7, 14, 30, 90].map(period => (
-              <button
-                key={period}
-                onClick={() => setDays(period)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-medium ${days === period ? 'bg-blue-600 text-white' : 'border bg-white text-gray-600 hover:bg-gray-50'}`}
-              >
-                {period}d
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {searchReportError ? (
-          <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            {searchReportError}
-          </div>
-        ) : !searchReport ? (
-          <div className="rounded-xl border border-gray-100 bg-white px-4 py-8 text-center text-sm text-gray-400">
-            Loading search trends...
-          </div>
-        ) : (
-          <>
-            <div className="grid grid-cols-2 gap-3 sm:max-w-md">
-              <div className="rounded-xl bg-white p-4 shadow-sm">
-                <p className="text-xs text-gray-500">Submitted searches</p>
-                <p className="mt-1 text-xl font-bold text-gray-800">{searchReport.searches}</p>
-              </div>
-              <div className="rounded-xl bg-white p-4 shadow-sm">
-                <p className="text-xs text-gray-500">Searches with no products</p>
-                <p className="mt-1 text-xl font-bold text-rose-600">{searchReport.noResultSearches}</p>
-              </div>
-            </div>
-
-            <div className="grid gap-4 xl:grid-cols-2">
-              <div className="overflow-hidden rounded-xl bg-white shadow-sm">
-                <div className="border-b px-5 py-4">
-                  <h3 className="font-bold text-gray-800">Most searched queries</h3>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead className="bg-gray-50 text-gray-600">
-                      <tr>
-                        <th className="px-4 py-3 text-left">Query</th>
-                        <th className="px-4 py-3 text-right">Searches</th>
-                        <th className="px-4 py-3 text-right">No products</th>
-                        <th className="px-4 py-3 text-right">Last searched</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {searchReport.trends.map(row => (
-                        <tr key={row._id} className="hover:bg-gray-50">
-                          <td className="max-w-48 truncate px-4 py-3 font-medium text-gray-800" title={row.query}>{row.query}</td>
-                          <td className="px-4 py-3 text-right text-gray-600">{row.searches}</td>
-                          <td className="px-4 py-3 text-right text-rose-600">{row.noResultSearches || 0}</td>
-                          <td className="whitespace-nowrap px-4 py-3 text-right text-xs text-gray-500">
-                            {new Date(row.lastSearched).toLocaleDateString()}
-                          </td>
-                        </tr>
-                      ))}
-                      {searchReport.trends.length === 0 && (
-                        <tr><td colSpan={4} className="px-4 py-8 text-center text-gray-400">No submitted searches in this period</td></tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <div className="overflow-hidden rounded-xl bg-white shadow-sm">
-                <div className="border-b px-5 py-4">
-                  <h3 className="font-bold text-gray-800">Queries with no products</h3>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead className="bg-gray-50 text-gray-600">
-                      <tr>
-                        <th className="px-4 py-3 text-left">Query</th>
-                        <th className="px-4 py-3 text-right">Searches</th>
-                        <th className="px-4 py-3 text-right">Last searched</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {searchReport.noResults.map(row => (
-                        <tr key={row._id} className="hover:bg-gray-50">
-                          <td className="max-w-48 truncate px-4 py-3 font-medium text-gray-800" title={row.query}>{row.query}</td>
-                          <td className="px-4 py-3 text-right text-rose-600">{row.searches}</td>
-                          <td className="whitespace-nowrap px-4 py-3 text-right text-xs text-gray-500">
-                            {new Date(row.lastSearched).toLocaleDateString()}
-                          </td>
-                        </tr>
-                      ))}
-                      {searchReport.noResults.length === 0 && (
-                        <tr><td colSpan={3} className="px-4 py-8 text-center text-gray-400">No zero-result searches in this period</td></tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          </>
         )}
       </div>
 

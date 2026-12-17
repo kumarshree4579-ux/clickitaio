@@ -3,38 +3,63 @@ import { useState, useEffect, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import API from '../../../lib/api';
 
+interface CartProduct {
+  _id?: string;
+  name?: string;
+  images?: { url?: string }[];
+  sellingPrice?: number;
+}
+
+interface CartItem {
+  product?: CartProduct | string | null;
+  quantity?: number;
+  price?: number;
+}
+
+interface CartRecord {
+  _id: string;
+  user?: { name?: string; email?: string; phone?: string } | string | null;
+  guestId?: string;
+  items?: CartItem[];
+  totalAmount?: number;
+  lastActive: string;
+  isAbandoned: boolean;
+}
+
 function CartsPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const status = searchParams.get('status') || 'all';
   const page = parseInt(searchParams.get('page') || '1', 10);
+  const queryKey = `${status}:${page}`;
   
-  const [carts, setCarts] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [carts, setCarts] = useState<CartRecord[]>([]);
+  const [loadedQueryKey, setLoadedQueryKey] = useState('');
+  const loading = loadedQueryKey !== queryKey;
   const [totalPages, setTotalPages] = useState(1);
 
   useEffect(() => {
-    fetchCarts();
-  }, [status, page]);
-
-  async function fetchCarts() {
-    try {
-      setLoading(true);
-      const token = localStorage.getItem('token');
-      const res = await fetch(`${API}/carts/admin?status=${status}&page=${page}&limit=20`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setCarts(data.carts || []);
-        setTotalPages(data.totalPages || 1);
+    let active = true;
+    async function fetchCarts() {
+      try {
+        const token = localStorage.getItem('token');
+        const res = await fetch(`${API}/carts/admin?status=${status}&page=${page}&limit=20`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const data = await res.json();
+        if (active && res.ok) {
+          setCarts(data.carts || []);
+          setTotalPages(data.totalPages || 1);
+        }
+      } catch (error) {
+        if (active) console.error(error);
+      } finally {
+        if (active) setLoadedQueryKey(queryKey);
       }
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setLoading(false);
     }
-  }
+    void fetchCarts();
+    return () => { active = false; };
+  }, [page, queryKey, status]);
 
   const tabs = [
     { value: 'all', label: 'All Carts' },
@@ -82,15 +107,17 @@ function CartsPageContent() {
               ) : carts.length === 0 ? (
                 <tr><td colSpan={5} className="px-6 py-12 text-center text-gray-400">No carts found.</td></tr>
               ) : carts.map(cart => {
-                const isAbandoned = new Date(cart.lastActive).getTime() < Date.now() - 2 * 60 * 60 * 1000 && cart.items?.length > 0;
+                const items = Array.isArray(cart.items) ? cart.items : [];
+                const totalQuantity = items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+                const user = cart.user && typeof cart.user === 'object' ? cart.user : null;
                 
                 return (
                   <tr key={cart._id} className="hover:bg-gray-50/50 transition-colors">
                     <td className="px-6 py-4">
-                      {cart.user ? (
+                      {user ? (
                         <div>
-                          <div className="font-semibold text-gray-900">{cart.user.name || 'Registered User'}</div>
-                          <div className="text-xs text-gray-500">{cart.user.email || cart.user.phone}</div>
+                          <div className="font-semibold text-gray-900">{user.name || 'Registered User'}</div>
+                          <div className="text-xs text-gray-500">{user.email || user.phone}</div>
                         </div>
                       ) : (
                         <div>
@@ -100,28 +127,40 @@ function CartsPageContent() {
                       )}
                     </td>
                     <td className="px-6 py-4">
-                      <div className="flex -space-x-2">
-                        {cart.items?.slice(0, 3).map((item: any, i: number) => (
-                          <div key={i} className="w-8 h-8 rounded-full border-2 border-white bg-gray-100 flex items-center justify-center text-[10px] font-bold text-gray-500 overflow-hidden" title={item.product?.name}>
-                            {item.product?.images?.[0] ? <img src={item.product.images[0]} alt="" className="w-full h-full object-cover" /> : 'IMG'}
-                          </div>
-                        ))}
-                        {cart.items?.length > 3 && (
-                          <div className="w-8 h-8 rounded-full border-2 border-white bg-gray-50 flex items-center justify-center text-[10px] font-bold text-gray-500">
-                            +{cart.items.length - 3}
-                          </div>
+                      <div className="min-w-[220px] space-y-2">
+                        {items.slice(0, 3).map((item, i) => {
+                          const product = item.product && typeof item.product === 'object' ? item.product : null;
+                          const productName = product?.name || 'Product unavailable';
+                          const imageUrl = product?.images?.[0]?.url;
+                          const price = Number(item.price ?? product?.sellingPrice) || 0;
+                          return (
+                            <div key={i} className="flex items-center gap-2">
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-100 text-[9px] text-gray-400">
+                                {imageUrl ? <img src={imageUrl} alt="" className="h-full w-full object-cover" /> : 'No image'}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="max-w-40 truncate text-xs font-medium text-gray-700" title={productName}>{productName}</p>
+                                <p className="text-[11px] text-gray-400">{Number(item.quantity) || 0} × ₹{fmt(price)}</p>
+                              </div>
+                            </div>
+                          );
+                        })}
+                        {items.length > 3 && (
+                          <p className="text-xs font-medium text-gray-500">+{items.length - 3} more products</p>
                         )}
+                        <p className="text-xs text-gray-400">
+                          {totalQuantity} units · {items.length} {items.length === 1 ? 'product' : 'products'}
+                        </p>
                       </div>
-                      <div className="text-xs text-gray-400 mt-1">{cart.items?.length} product(s)</div>
                     </td>
                     <td className="px-6 py-4 font-semibold text-gray-800">
-                      ₹{fmt(cart.totalAmount)}
+                      ₹{fmt(Number(cart.totalAmount) || 0)}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       {formatDate(cart.lastActive)}
                     </td>
                     <td className="px-6 py-4">
-                      {isAbandoned ? (
+                      {cart.isAbandoned ? (
                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800 border border-red-200">
                           Abandoned
                         </span>

@@ -49,14 +49,13 @@ router.get('/admin', requireAuth, requireRole('super_admin', 'order_manager'), a
   try {
     const { status, page = 1, limit = 20 } = req.query;
     const query: any = {};
+    const abandonedBefore = new Date(Date.now() - 2 * 60 * 60 * 1000);
 
     if (status === 'abandoned') {
-      const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
-      query.lastActive = { $lte: twoHoursAgo };
+      query.lastActive = { $lte: abandonedBefore };
       query['items.0'] = { $exists: true };
     } else if (status === 'active') {
-      const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
-      query.lastActive = { $gt: twoHoursAgo };
+      query.lastActive = { $gt: abandonedBefore };
     }
 
     const [carts, total] = await Promise.all([
@@ -69,7 +68,12 @@ router.get('/admin', requireAuth, requireRole('super_admin', 'order_manager'), a
       Cart.countDocuments(query),
     ]);
 
-    res.json({ carts, total, page: Number(page), totalPages: Math.ceil(total / Number(limit)) });
+    const cartsWithStatus = carts.map(cart => ({
+      ...cart.toObject(),
+      isAbandoned: cart.lastActive.getTime() <= abandonedBefore.getTime() && cart.items.length > 0,
+    }));
+
+    res.json({ carts: cartsWithStatus, total, page: Number(page), totalPages: Math.ceil(total / Number(limit)) });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }
