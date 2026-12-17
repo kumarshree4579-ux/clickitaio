@@ -78,7 +78,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
             </div>
 
             {/* ── Info ── */}
-            <div className="flex flex-col gap-3 bg-white rounded-t-3xl -mt-6 relative z-10 p-4 md:p-0 md:mt-0 md:bg-transparent md:rounded-none">
+            <div className="flex flex-col gap-3 bg-white rounded-t-3xl mt-0 relative z-10 p-4 md:p-0 md:mt-0 md:bg-transparent md:rounded-none">
 
               {/* Brand + badges */}
               <div className="flex flex-wrap items-center gap-1.5">
