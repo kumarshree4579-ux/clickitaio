@@ -10,7 +10,7 @@
   "orientation": "portrait",
   "icons": [
     {
-      "src": "/clickit-logo.webp",
+      "src": "/unnamed.webp",
       "sizes": "240x240",
       "type": "image/webp",
       "purpose": "any maskable"

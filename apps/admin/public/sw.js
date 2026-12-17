@@ -8,8 +8,8 @@ self.addEventListener('push', event => {
 
   const options = {
     body: payload.body || 'A new order has arrived.',
-    icon: '/clickit-logo.webp',
-    badge: '/clickit-logo.webp',
+    icon: '/unnamed.webp',
+    badge: '/unnamed.webp',
     tag: payload.tag || 'new-order',
     renotify: false,
     requireInteraction: true,

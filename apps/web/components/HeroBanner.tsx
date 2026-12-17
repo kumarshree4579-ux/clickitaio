@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 
 import API from '../lib/api';
 
@@ -44,12 +45,19 @@ export default function HeroBanner() {
 
   if (!banners.length) {
     return (
-      <Link href="/products" aria-label="Shop Clickit products" className="block w-full overflow-hidden bg-[#efffe6]">
-        <FadeImage
-          src="/clickit-home-hero.webp"
-          alt="Clickit — delivering convenience to your doorstep"
-          className="block w-full h-auto object-cover"
-        />
+      <Link href="/products" aria-label="Shop Clickit products" className="block w-full overflow-hidden bg-gradient-to-r from-[#efffe6] to-white">
+        <div className="mx-auto flex min-h-56 max-w-7xl items-center justify-between gap-4 px-5 py-8 sm:min-h-80 sm:px-8">
+          <div>
+            <p className="text-sm font-semibold text-emerald-700 sm:text-base">Everyday essentials, delivered</p>
+            <h1 className="mt-2 max-w-xl text-3xl font-bold leading-tight text-slate-900 sm:text-5xl">
+              Convenience at your doorstep
+            </h1>
+            <span className="mt-5 inline-flex rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white">
+              Shop now
+            </span>
+          </div>
+          <Image src="/unnamed.webp" alt="Clickit" width={160} height={160} className="h-24 w-24 shrink-0 rounded-2xl object-contain sm:h-40 sm:w-40" />
+        </div>
       </Link>
     );
   }

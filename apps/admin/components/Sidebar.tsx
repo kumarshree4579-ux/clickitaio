@@ -140,7 +140,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
         
         {/* Logo */}
         <Link href="/dashboard" aria-label="Clickit dashboard" className="mb-8 w-11 h-11 rounded-xl overflow-hidden border border-gray-100 shadow-sm transition-transform hover:scale-105">
-          <img src="/clickit-logo.webp" alt="" className="w-full h-full object-cover" />
+          <img src="/unnamed.webp" alt="Clickit" className="w-full h-full object-contain" />
         </Link>
 
         {/* Primary Links */}

@@ -31,8 +31,8 @@ export const metadata: Metadata = {
   description: 'Shop everyday essentials with Clickit E-Commerce Private Limited.',
   manifest: '/manifest.json',
   icons: {
-    icon: '/clickit-logo.webp',
-    apple: '/clickit-logo.webp',
+    icon: '/unnamed.webp',
+    apple: '/unnamed.webp',
   },
   appleWebApp: {
     capable: true,
@@ -93,7 +93,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="min-h-full flex flex-col bg-gray-50" style={{ backgroundImage: 'var(--bg-image)', backgroundSize: 'cover', backgroundAttachment: 'fixed', backgroundPosition: 'center' }}>
         {settings?.maintenanceMode ? (
           <main className="flex min-h-screen flex-col items-center justify-center px-6 text-center">
-            <Image src="/clickit-logo.webp" alt="Clickit" width={64} height={64} className="mb-8 h-16 w-16 rounded-2xl object-contain" />
+            <Image src="/unnamed.webp" alt="Clickit" width={64} height={64} className="mb-8 h-16 w-16 rounded-2xl object-contain" />
             <div className="max-w-lg rounded-3xl border border-gray-100 bg-white p-8 shadow-xl sm:p-12">
               <span className="inline-flex rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-amber-700">Store temporarily unavailable</span>
               <h1 className="mt-5 text-3xl font-bold text-gray-900">We will be back soon</h1>

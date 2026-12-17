@@ -19,7 +19,7 @@ export default function SplashLoader() {
     >
       {/* Logo */}
       <img
-        src="/clickit-logo.webp"
+        src="/unnamed.webp"
         alt="Clickit"
         className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-contain"
       />

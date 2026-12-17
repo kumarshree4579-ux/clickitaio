@@ -9,8 +9,8 @@ export const metadata: Metadata = {
   description: 'Admin panel for Clickit E-Commerce Private Limited.',
   manifest: '/manifest.json',
   icons: {
-    icon: '/clickit-logo.webp',
-    apple: '/clickit-logo.webp',
+    icon: '/unnamed.webp',
+    apple: '/unnamed.webp',
   },
   appleWebApp: {
     capable: true,

@@ -108,7 +108,6 @@ function OrderDetail() {
         {/* Confetti / Success Hero */}
         {showConfetti && (
           <div className="bg-gradient-to-br from-emerald-400 to-emerald-600 rounded-2xl sm:rounded-3xl p-5 sm:p-8 text-center text-white shadow-lg relative overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-700">
-            <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-10"></div>
             <div className="w-16 h-16 sm:w-20 sm:h-20 bg-white/20 backdrop-blur-sm rounded-full flex items-center justify-center text-3xl sm:text-4xl mx-auto mb-3 sm:mb-4 border border-white/30 shadow-inner">
               ✨
             </div>

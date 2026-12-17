@@ -72,13 +72,6 @@ export default async function HomePage() {
           <HeroBanner />
         </section>
 
-        <section aria-label="Why shop with Clickit" className="max-w-7xl mx-auto w-full px-3 sm:px-6 pt-4 sm:pt-6">
-          <div className="grid grid-cols-2 gap-3 sm:gap-5">
-            <img src="/clickit-benefit-shopping.webp" alt="Shop for all your daily essentials" className="w-full max-h-72 sm:max-h-96 rounded-2xl bg-[#efffe6] object-contain" />
-            <img src="/clickit-benefit-quality.webp" alt="Quality you can trust" className="w-full max-h-72 sm:max-h-96 rounded-2xl bg-[#efffe6] object-contain" />
-          </div>
-        </section>
-
         <div className="w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-8 sm:space-y-14 max-w-7xl">
 
           {/* Categories */}

@@ -7,7 +7,7 @@ export default function Footer() {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 sm:gap-8 mb-8 sm:mb-10">
           <div className="col-span-2 sm:col-span-1">
             <div className="flex items-center gap-2.5 mb-3">
-              <img src="/clickit-logo.webp" alt="Clickit" className="w-8 h-8 rounded-lg object-contain" />
+              <img src="/unnamed.webp" alt="Clickit" className="w-8 h-8 rounded-lg object-contain" />
               <span className="text-white font-bold text-lg">Clickit</span>
             </div>
             <p className="text-sm leading-relaxed">Everyday essentials, delivered with care by Clickit E-Commerce Private Limited.</p>

@@ -107,7 +107,7 @@ export default function LoginPage() {
 
         {/* Logo */}
         <Link href="/" className="relative flex items-center gap-3 w-fit">
-          <img src="/clickit-logo.webp" alt="Clickit" className="w-10 h-10 rounded-2xl object-contain" />
+          <img src="/unnamed.webp" alt="Clickit" className="w-10 h-10 rounded-2xl object-contain" />
           <span className="text-white font-bold text-xl tracking-tight">Clickit</span>
         </Link>
 
@@ -155,7 +155,7 @@ export default function LoginPage() {
             
             {/* Mobile Logo */}
             <div className="lg:hidden flex justify-center mb-6">
-              <img src="/clickit-logo.webp" alt="Clickit" className="w-14 h-14 rounded-2xl object-contain shadow-sm border border-gray-50" />
+              <img src="/unnamed.webp" alt="Clickit" className="w-14 h-14 rounded-2xl object-contain shadow-sm border border-gray-50" />
             </div>
 
             {/* Heading */}

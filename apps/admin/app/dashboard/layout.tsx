@@ -22,16 +22,24 @@ interface IncomingOrder {
 
 type SoundType = 'beep' | 'chime' | 'bell' | 'urgent' | 'none';
 
-function playNotificationSound(ctxRef: React.MutableRefObject<AudioContext | null>, soundType: SoundType = 'beep', duration: number = 10) {
-  if (soundType === 'none') return;
+async function playNotificationSound(
+  ctxRef: React.MutableRefObject<AudioContext | null>,
+  gainRef: React.MutableRefObject<GainNode | null>,
+  soundType: SoundType = 'beep',
+  duration: number = 10,
+): Promise<boolean> {
+  if (soundType === 'none') return false;
   try {
     const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
-    if (!AudioContext) return;
-    if (ctxRef.current) { try { ctxRef.current.close(); } catch {} }
-
-    const ctx = new AudioContext();
-    ctxRef.current = ctx;
+    if (!AudioContext) return false;
+    if (!ctxRef.current || ctxRef.current.state === 'closed') ctxRef.current = new AudioContext();
+    const ctx = ctxRef.current;
+    await ctx.resume();
+    if (gainRef.current) {
+      try { gainRef.current.disconnect(); } catch {}
+    }
     const gainNode = ctx.createGain();
+    gainRef.current = gainNode;
     gainNode.connect(ctx.destination);
 
     let time = ctx.currentTime;
@@ -108,14 +116,28 @@ function playNotificationSound(ctxRef: React.MutableRefObject<AudioContext | nul
       }
     }
 
-    setTimeout(() => { try { ctx.close(); } catch {} }, (duration + 1) * 1000);
-  } catch {}
+    setTimeout(() => {
+      if (gainRef.current === gainNode) {
+        try { gainNode.disconnect(); } catch {}
+        gainRef.current = null;
+      }
+    }, (duration + 1) * 1000);
+    return true;
+  } catch (error) {
+    console.error('Could not play the new-order ringtone:', error);
+    return false;
+  }
 }
 
-function stopSound(ctxRef: React.MutableRefObject<AudioContext | null>) {
-  if (ctxRef.current) {
-    try { ctxRef.current.close(); } catch {}
-    ctxRef.current = null;
+function stopSound(ctxRef: React.MutableRefObject<AudioContext | null>, gainRef: React.MutableRefObject<GainNode | null>) {
+  if (gainRef.current) {
+    try {
+      const currentTime = ctxRef.current?.currentTime || 0;
+      gainRef.current.gain.cancelScheduledValues(currentTime);
+      gainRef.current.gain.setValueAtTime(0, currentTime);
+      gainRef.current.disconnect();
+    } catch {}
+    gainRef.current = null;
   }
 }
 
@@ -125,10 +147,41 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [countdown, setCountdown] = useState(10);
   const [accepting, setAccepting] = useState(false);
   const [alertSettings, setAlertSettings] = useState<{ sound: SoundType; duration: number }>({ sound: 'beep', duration: 10 });
+  const [ringtoneEnabled, setRingtoneEnabled] = useState(false);
+  const [ringtoneError, setRingtoneError] = useState('');
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const soundGainRef = useRef<GainNode | null>(null);
+  const alertSettingsRef = useRef(alertSettings);
 
   const currentOrder = pendingOrders[0] || null;
+
+  useEffect(() => {
+    alertSettingsRef.current = alertSettings;
+  }, [alertSettings]);
+
+  useEffect(() => () => {
+    stopSound(audioCtxRef, soundGainRef);
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close();
+      audioCtxRef.current = null;
+    }
+  }, []);
+
+  async function enableRingtone() {
+    const { sound } = alertSettingsRef.current;
+    if (sound === 'none') {
+      setRingtoneError('Order alert sound is turned off in Store Settings.');
+      return;
+    }
+    const enabled = await playNotificationSound(audioCtxRef, soundGainRef, sound, 2);
+    if (enabled) {
+      setRingtoneEnabled(true);
+      setRingtoneError('');
+    } else {
+      setRingtoneError('Allow audio playback in your browser to hear new-order alerts.');
+    }
+  }
 
   // Fetch alert settings
   useEffect(() => {
@@ -144,7 +197,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   const acceptOrder = useCallback(async (orderId: string) => {
     setAccepting(true);
-    stopSound(audioCtxRef);
+    stopSound(audioCtxRef, soundGainRef);
     try {
       await apiFetch(`/orders/${orderId}/status`, {
         method: 'PUT',
@@ -202,7 +255,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         }
         window.dispatchEvent(new CustomEvent('admin:new_order', { detail: order }));
         setPendingOrders(prev => [...prev, order]);
-        playNotificationSound(audioCtxRef, alertSettings.sound, alertSettings.duration);
+        void playNotificationSound(audioCtxRef, soundGainRef, alertSettingsRef.current.sound, alertSettingsRef.current.duration);
         if (typeof navigator !== 'undefined' && navigator.vibrate) {
           navigator.vibrate([200, 100, 200]);
         }
@@ -218,7 +271,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     return () => {
       es.close();
-      stopSound(audioCtxRef);
+      stopSound(audioCtxRef, soundGainRef);
     };
   }, []);
 
@@ -227,7 +280,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }
 
   function handleDismiss() {
-    stopSound(audioCtxRef);
+    stopSound(audioCtxRef, soundGainRef);
     setPendingOrders(prev => prev.slice(1));
     setCountdown(alertSettings.duration);
   }
@@ -375,6 +428,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </button>
 
           <div className="flex-1" />
+
+          <div className="flex flex-col items-end">
+            <button type="button" onClick={enableRingtone} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+              {ringtoneEnabled ? 'Test ringtone' : 'Enable ringtone'}
+            </button>
+            {ringtoneError && <p role="alert" className="mt-1 max-w-48 text-right text-[10px] text-red-600">{ringtoneError}</p>}
+          </div>
 
           {/* Image Guide Helper */}
           <ImageGuidePanel />
