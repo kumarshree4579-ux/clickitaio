@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import Link from 'next/link';
 import ProductCard from '../components/ProductCard';
 import HeroBanner from '../components/HeroBanner';
@@ -62,6 +63,7 @@ import ReloadButton from '../components/ReloadButton';
 
 export default async function HomePage() {
   const { featured, newArrivals, bestSellers, categories, failed } = await getData();
+  const promoSeed = randomInt(1, 2147483647);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -177,7 +179,11 @@ export default async function HomePage() {
 
           {/* Infinite Category Blocks */}
           {categories.length > 0 && (
-            <InfiniteHomeCategories initialCategories={categories} />
+            <InfiniteHomeCategories
+              initialCategories={categories}
+              promoProduct={newArrivals[0]}
+              promoSeed={promoSeed}
+            />
           )}
 
         </div>

@@ -1,9 +1,37 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { Fragment, useState, useEffect, useRef } from 'react';
 import CategorySection from './CategorySection';
+import HomePromoBlock, { type HomePromoVariant } from './HomePromoBlock';
 
-export default function InfiniteHomeCategories({ initialCategories }: { initialCategories: any[] }) {
+const promoVariants: HomePromoVariant[] = ['essentials', 'categories', 'new-arrivals', 'browse'];
+
+function getPromoOrder(seed: number, count: number): HomePromoVariant[] {
+  let state = seed % 2147483647 || 1;
+  const nextRandom = () => {
+    state = (state * 48271) % 2147483647;
+    return state / 2147483647;
+  };
+  const order: HomePromoVariant[] = [];
+
+  while (order.length < count) {
+    const previousVariant = order[order.length - 1];
+    const choices = promoVariants.filter(variant => variant !== previousVariant);
+    order.push(choices[Math.floor(nextRandom() * choices.length)]);
+  }
+
+  return order;
+}
+
+export default function InfiniteHomeCategories({
+  initialCategories,
+  promoProduct,
+  promoSeed,
+}: {
+  initialCategories: any[];
+  promoProduct?: { images?: { url: string }[] };
+  promoSeed: number;
+}) {
   const [categories, setCategories] = useState<any[]>(() => {
     if (typeof window !== 'undefined') {
       const cached = sessionStorage.getItem('home-infinite-cats');
@@ -33,6 +61,7 @@ export default function InfiniteHomeCategories({ initialCategories }: { initialC
   const [hasMore, setHasMore] = useState(true); // Assuming there's more if we got some initially
   const [loading, setLoading] = useState(false);
   const loaderRef = useRef<HTMLDivElement>(null);
+  const promoOrder = getPromoOrder(promoSeed, Math.floor(categories.length / 2));
 
   useEffect(() => {
     // If the initial fetch returned fewer than 3, we probably don't have more.
@@ -83,8 +112,17 @@ export default function InfiniteHomeCategories({ initialCategories }: { initialC
 
   return (
     <div className="pt-4 border-t border-slate-100 mt-8 space-y-2 relative">
-      {categories.map((c: any) => (
-        <CategorySection key={c._id} category={c} />
+      {categories.map((c: any, index: number) => (
+        <Fragment key={c._id}>
+          <CategorySection category={c} />
+          {(index + 1) % 2 === 0 && promoOrder[(index + 1) / 2 - 1] && (
+            <HomePromoBlock
+              variant={promoOrder[(index + 1) / 2 - 1]}
+              categories={categories.slice(index - 1, index + 1)}
+              product={promoProduct}
+            />
+          )}
+        </Fragment>
       ))}
       
       {/* Infinite Scroll trigger */}
