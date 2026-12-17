@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState, Suspense, useRef } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import API from '../../../lib/api';
 import { apiFetch } from '../../../lib/apiFetch';
 import { exportToCSV } from '../../../lib/exportCsv';
@@ -46,7 +46,6 @@ const STATUS_COLOR: Record<string, string> = {
 
 function OrdersContent() {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const currentStatus = searchParams.get('status') || '';
 
   const [orders, setOrders] = useState<any[]>([]);
@@ -79,7 +78,7 @@ function OrdersContent() {
             try {
               const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
               audio.play().catch(e => console.log('Audio play blocked', e));
-            } catch(e) {}
+            } catch {}
           }
           lastOrderIdRef.current = latestId;
         }
@@ -139,7 +138,7 @@ function OrdersContent() {
       if (!res.ok) throw new Error();
       const data = await res.json();
       exportToCSV(`orders_export_${currentStatus || 'all'}`, data.items || []);
-    } catch (err) {
+    } catch {
       alert('Failed to export orders');
     } finally {
       setLoading(false);

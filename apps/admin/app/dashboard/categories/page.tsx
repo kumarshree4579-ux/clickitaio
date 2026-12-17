@@ -433,7 +433,7 @@ export default function CategoriesPage() {
                   onLoad={onImageLoad}
                   crossOrigin={isCroppingUrl ? 'anonymous' : undefined}
                   className="max-w-full max-h-[50vh] object-contain"
-                  onError={(e) => {
+                  onError={() => {
                     if (isCroppingUrl) {
                       alert('This external URL blocks image cropping due to CORS. Please save the image and upload it manually instead.');
                       setShowCropModal(false);

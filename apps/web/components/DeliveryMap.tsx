@@ -84,24 +84,7 @@ export default function DeliveryMap({ onConfirm, onClose }: Props) {
         mapInstanceRef.current?.setView([pos.coords.latitude, pos.coords.longitude], 18);
         setLocating(false);
       },
-      (err) => {
-        setLocating(false);
-        setLocationDenied(true);
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-    );
-  }
-
-  function handleLocateMe() {
-    if (!navigator.geolocation) { setLocationDenied(true); return; }
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLocationDenied(false);
-        mapInstanceRef.current?.setView([pos.coords.latitude, pos.coords.longitude], 18);
-        setLocating(false);
-      },
-      (err) => {
+      () => {
         setLocating(false);
         setLocationDenied(true);
       },
@@ -212,7 +195,7 @@ export default function DeliveryMap({ onConfirm, onClose }: Props) {
         </div>
 
         {/* Locate Me button */}
-        <button onClick={handleLocateMe} disabled={locating}
+        <button onClick={requestLocation} disabled={locating}
           className="absolute bottom-6 right-4 z-[1000] bg-white shadow-xl border border-gray-100 rounded-xl w-12 h-12 flex items-center justify-center active:scale-95 disabled:opacity-60 transition-transform">
           {locating ? (
             <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />

@@ -2,7 +2,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { apiFetch } from '../../lib/apiFetch';
-import API from '../../lib/api';
 
 
 export default function DashboardPage() {

@@ -37,7 +37,7 @@ export default function NotificationsPage() {
       } else {
         setError(data.error || 'Failed to send broadcast');
       }
-    } catch (err) {
+    } catch {
       setError('Error sending broadcast. Check network connection.');
     } finally {
       setLoading(false);

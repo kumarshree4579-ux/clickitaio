@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 
-import API from '../../lib/api';
 import { apiFetch } from '../../lib/apiFetch';
 import { syncCartToServer } from '../../lib/cart-sync';
 

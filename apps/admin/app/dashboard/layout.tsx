@@ -265,7 +265,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         if (typeof navigator !== 'undefined' && navigator.vibrate) {
           navigator.vibrate([600, 250, 600, 250, 600]);
         }
-      } catch(err) {}
+      } catch {}
     });
 
     es.addEventListener('order_status_update', (e) => {

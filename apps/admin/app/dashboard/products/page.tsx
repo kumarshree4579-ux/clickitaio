@@ -264,7 +264,7 @@ export default function ProductsPage() {
       if (!res.ok) throw new Error();
       const data = await res.json();
       exportToCSV('products_export', data.items || []);
-    } catch (err) {
+    } catch {
       alert('Failed to export products');
     } finally {
       setLoading(false);

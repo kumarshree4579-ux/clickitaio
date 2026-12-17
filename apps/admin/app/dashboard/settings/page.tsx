@@ -1,7 +1,5 @@
 'use client';
-import { useEffect, useState, useRef, useCallback } from 'react';
-import API from '../../../lib/api';
-const token = () => localStorage.getItem('token');
+import { useEffect, useState, useRef } from 'react';
 import { apiFetch } from '../../../lib/apiFetch';
 import ThemeEditor from './ThemeEditor';
 import WebPushControl from './WebPushControl';
@@ -33,17 +31,13 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [sessions, setSessions] = useState([]);
-  const [activeZoneIdx, setActiveZoneIdx] = useState<number | null>(null);
   const [drawingZone, setDrawingZone] = useState(false);
   const [newZoneName, setNewZoneName] = useState('');
   const [drawPointCount, setDrawPointCount] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<any[]>([]);
-  const [latInput, setLatInput] = useState('');
-  const [lngInput, setLngInput] = useState('');
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
-  const markersRef = useRef<any[]>([]);
   const polygonsRef = useRef<any[]>([]);
   const drawingPointsRef = useRef<[number, number][]>([]);
   const drawingPolyRef = useRef<any>(null);
@@ -144,7 +138,7 @@ export default function SettingsPage() {
     const L = (window as any).L;
     polygonsRef.current.forEach(p => map.removeLayer(p));
     polygonsRef.current = [];
-    zones.forEach((zone, i) => {
+    zones.forEach(zone => {
       if (!zone.coordinates?.length) return;
       const latlngs = zone.coordinates.map(([lo, la]: [number, number]) => [la, lo]);
       const poly = L.polygon(latlngs, {
@@ -207,14 +201,6 @@ export default function SettingsPage() {
       const { latitude, longitude } = pos.coords;
       mapInstanceRef.current?.setView([latitude, longitude], 15);
     });
-  }
-
-  function handleLatLngSubmit() {
-    const lat = parseFloat(latInput);
-    const lng = parseFloat(lngInput);
-    if (!isNaN(lat) && !isNaN(lng)) {
-      mapInstanceRef.current?.setView([lat, lng], 15);
-    }
   }
 
   function removeZone(i: number) {

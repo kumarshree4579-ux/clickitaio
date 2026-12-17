@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import ProductCard from '../../components/ProductCard';
 import API from '../../lib/api';
+import { sortProductsByPrice } from '../../lib/productSort';
 
 interface Props {
   sp: any;
@@ -72,15 +73,12 @@ export default function ProductsClient({ sp, topCats, brands, total, page, activ
       if (!res.ok) throw new Error('Failed to load more');
       const data = await res.json();
       
-      let fetchedProducts = data.items || [];
-      // Apply client-side sort if needed
-      if (sp.sort === 'price_asc') fetchedProducts.sort((a: any, b: any) => a.sellingPrice - b.sellingPrice);
-      else if (sp.sort === 'price_desc') fetchedProducts.sort((a: any, b: any) => b.sellingPrice - a.sellingPrice);
+      const fetchedProducts = sortProductsByPrice(data.items || [], sp.sort);
       
       setExtraProducts(prev => [...prev, ...fetchedProducts]);
       setCurrentPage(prev => prev + 1);
       setHasMore((currentPage + 1) * 20 < data.total);
-    } catch (err) {
+    } catch {
       setError(true);
     } finally {
       setLoadingMore(false);

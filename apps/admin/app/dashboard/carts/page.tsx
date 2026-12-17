@@ -11,7 +11,6 @@ function CartsPageContent() {
   
   const [carts, setCarts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
 
   useEffect(() => {
@@ -28,7 +27,6 @@ function CartsPageContent() {
       const data = await res.json();
       if (res.ok) {
         setCarts(data.carts || []);
-        setTotal(data.total || 0);
         setTotalPages(data.totalPages || 1);
       }
     } catch (e) {

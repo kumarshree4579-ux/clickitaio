@@ -1,5 +1,5 @@
-import { Router, Request, Response } from 'express';
-import { User, UserRole } from '../models/user';
+import { Router, Response } from 'express';
+import { User } from '../models/user';
 import { requireAuth, requireRole, AuthedRequest } from '../middleware/auth';
 import bcrypt from 'bcryptjs';
 
@@ -10,7 +10,7 @@ router.use(requireAuth);
 router.use(requireRole('super_admin'));
 
 // GET all staff members
-router.get('/staff', async (req: AuthedRequest, res: Response) => {
+router.get('/staff', async (_req: AuthedRequest, res: Response) => {
   try {
     const users = await User.find({ role: { $in: ['super_admin', 'order_manager', 'inventory_staff'] } })
       .select('-passwordHash')

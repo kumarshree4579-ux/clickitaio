@@ -2,6 +2,7 @@ import ProductCard from '../../components/ProductCard';
 import ProductsClient from './ProductsClient';
 import Link from 'next/link';
 import RelatedProducts from '../../components/RelatedProducts';
+import { sortProductsByPrice } from '../../lib/productSort';
 
 import API from '../../lib/api';
 
@@ -61,9 +62,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   ].filter(Boolean) as { label: string; key: string }[];
 
   // Sort products client-side based on sp.sort
-  let sorted = [...products];
-  if (sp.sort === 'price_asc') sorted.sort((a: any, b: any) => a.sellingPrice - b.sellingPrice);
-  else if (sp.sort === 'price_desc') sorted.sort((a: any, b: any) => b.sellingPrice - a.sellingPrice);
+  let sorted = sortProductsByPrice(products, sp.sort);
   if (selectedProduct) {
     sorted = [selectedProduct, ...sorted.filter((product: any) => product._id !== selectedProduct._id)];
   }

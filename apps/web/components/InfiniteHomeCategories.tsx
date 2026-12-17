@@ -39,7 +39,7 @@ export default function InfiniteHomeCategories({
         try {
           const parsed = JSON.parse(cached);
           if (parsed && parsed.length >= initialCategories.length) return parsed;
-        } catch (e) {}
+        } catch {}
       }
     }
     return initialCategories;

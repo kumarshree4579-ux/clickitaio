@@ -6,11 +6,16 @@ export interface AuthedRequest extends Request {
   user?: { sub: string; email: string; role: UserRole };
 }
 
+function getAccessToken(req: Request): string | null {
+  const headerToken = req.headers.authorization?.startsWith('Bearer ')
+    ? req.headers.authorization.slice(7)
+    : null;
+  if (!headerToken && typeof req.query.token === 'string') return req.query.token;
+  return headerToken;
+}
+
 export async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
-  let token = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : null;
-  if (!token && req.query.token && typeof req.query.token === 'string') {
-    token = req.query.token;
-  }
+  const token = getAccessToken(req);
   if (!token) return res.status(401).json({ error: 'Unauthorized' });
   try {
     const payload = verifyAccessToken(token) as any;
@@ -23,11 +28,8 @@ export async function requireAuth(req: AuthedRequest, res: Response, next: NextF
   }
 }
 
-export async function optionalAuth(req: AuthedRequest, res: Response, next: NextFunction) {
-  let token = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : null;
-  if (!token && req.query.token && typeof req.query.token === 'string') {
-    token = req.query.token;
-  }
+export async function optionalAuth(req: AuthedRequest, _res: Response, next: NextFunction) {
+  const token = getAccessToken(req);
   if (!token) return next();
   try {
     const payload = verifyAccessToken(token) as any;

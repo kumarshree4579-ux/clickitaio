@@ -31,7 +31,7 @@ router.post('/validate', requireAuth, async (req: AuthedRequest, res: Response) 
 });
 
 // GET /coupons/available — get active coupons for customers
-router.get('/available', requireAuth, async (req: AuthedRequest, res: Response) => {
+router.get('/available', requireAuth, async (_req: AuthedRequest, res: Response) => {
   const coupons = await Coupon.find({ 
     isActive: true, 
     $or: [{ expiresAt: { $exists: false } }, { expiresAt: { $gt: new Date() } }] 

@@ -23,7 +23,7 @@ export async function syncCartToServer(cart: any[]) {
       body: JSON.stringify({ guestId, items, totalAmount })
     }).catch(() => { /* ignore fetch errors silently in background */ });
 
-  } catch (error) {
+  } catch {
     // ignore
   }
 }

@@ -3,7 +3,6 @@ import Link from 'next/link';
 import ProductCard from '../components/ProductCard';
 import HeroBanner from '../components/HeroBanner';
 import RecentlyViewed from '../components/RecentlyViewed';
-import CategorySection from '../components/CategorySection';
 import InfiniteHomeCategories from '../components/InfiniteHomeCategories';
 
 import API from '../lib/api';

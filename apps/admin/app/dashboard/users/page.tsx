@@ -64,7 +64,7 @@ function UsersContent() {
     try {
       await apiFetch(`/users/staff/${id}`, { method: 'DELETE' });
       load();
-    } catch (e) {
+    } catch {
       alert('Failed to delete user');
     }
   }

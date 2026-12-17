@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState, Suspense } from 'react';
-import { useRouter, useParams, useSearchParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 
 import { apiFetch } from '../../../lib/apiFetch';
@@ -17,7 +17,6 @@ const STATUS_COLOR: Record<string, string> = {
   refunded: 'bg-gray-100 text-gray-700',
 };
 
-const STEPS = ['pending', 'received', 'confirmed', 'accepted', 'processing', 'packed', 'shipped', 'out_for_delivery', 'delivered'];
 const fmt = (n: number) => n.toLocaleString('en-IN');
 
 export default function OrderDetailPage() {
@@ -29,7 +28,6 @@ export default function OrderDetailPage() {
 }
 
 function OrderDetail() {
-  const router = useRouter();
   const params = useParams();
   const searchParams = useSearchParams();
   const isSuccess = searchParams.get('success') === '1';
@@ -98,7 +96,6 @@ function OrderDetail() {
     </>
   );
 
-  const stepIdx = STEPS.indexOf(order.status);
   const isCancelled = ['cancelled', 'returned', 'refunded'].includes(order.status);
 
   return (

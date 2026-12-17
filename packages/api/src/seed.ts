@@ -39,7 +39,7 @@ async function seed() {
   const staffPass = await bcrypt.hash('Staff@123', 10);
 
   await User.deleteMany({});
-  const [admin] = await User.insertMany([
+  await User.insertMany([
     { name: 'Super Admin', email: 'admin@ecom.com', passwordHash: adminPass, role: 'super_admin', isActive: true },
     { name: 'Inventory Staff', email: 'staff@ecom.com', passwordHash: staffPass, role: 'inventory_staff', isActive: true },
     { name: 'Order Manager', email: 'orders@ecom.com', passwordHash: staffPass, role: 'order_manager', isActive: true },

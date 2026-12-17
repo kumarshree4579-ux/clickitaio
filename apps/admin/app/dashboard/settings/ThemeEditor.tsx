@@ -137,7 +137,6 @@ export default function ThemeEditor({ initialTheme, initialBgImage, savedThemes 
   const [themesList, setThemesList] = useState(savedThemes);
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
-  const [libraryError, setLibraryError] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
 
@@ -254,30 +253,6 @@ export default function ThemeEditor({ initialTheme, initialBgImage, savedThemes 
     setTimeout(() => setSaveSuccess(false), 2500);
   };
 
-  const handleSaveToLibrary = () => {
-    setLibraryError('');
-    const name = draft.activeThemeName.trim();
-    if (!name) {
-      setLibraryError('Please enter an Active Theme Name first.');
-      return;
-    }
-    const existingIdx = themesList.findIndex((t: any) => t.name.toLowerCase() === name.toLowerCase());
-    const newTheme = {
-      name,
-      primaryColor: draft.primaryColor,
-      secondaryColor: draft.secondaryColor,
-      backgroundImage: draft.backgroundImage
-    };
-    let updated = [...themesList];
-    if (existingIdx >= 0) {
-      updated[existingIdx] = newTheme;
-    } else {
-      updated.push(newTheme);
-    }
-    setThemesList(updated);
-    onSave({ savedThemes: updated });
-  };
-
   const applyFromLibrary = (theme: any) => {
     setDraft({
       primaryColor: theme.primaryColor,
@@ -285,7 +260,6 @@ export default function ThemeEditor({ initialTheme, initialBgImage, savedThemes 
       activeThemeName: theme.name,
       backgroundImage: theme.backgroundImage || '',
     });
-    setLibraryError('');
   };
 
   const removeFromLibrary = (themeName: string) => {
@@ -363,11 +337,10 @@ export default function ThemeEditor({ initialTheme, initialBgImage, savedThemes 
           <input 
             className="w-full border-2 border-gray-100 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500 focus:ring-0 transition-colors bg-gray-50/50" 
             value={draft.activeThemeName} 
-            onChange={e => { setDraft(s => ({ ...s, activeThemeName: e.target.value })); setLibraryError(''); }} 
+            onChange={e => setDraft(s => ({ ...s, activeThemeName: e.target.value }))}
             placeholder="e.g. Festival, Rainy, Default" 
           />
           <p className="text-[10px] text-gray-500 mt-1">Saves to library automatically.</p>
-          {libraryError && <p className="text-[10px] text-red-600 font-medium mt-1">{libraryError}</p>}
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm">
