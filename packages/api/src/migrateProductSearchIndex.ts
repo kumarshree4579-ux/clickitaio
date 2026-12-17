@@ -1,7 +1,6 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
-import { Product } from './models/product';
-import { buildProductSearchIndex } from './utils/productSearch';
+import { ensureProductSearchIndex } from './services/productSearchIndex';
 
 dotenv.config();
 
@@ -11,22 +10,8 @@ async function migrateProductSearchIndex() {
   }
 
   await mongoose.connect(process.env.MONGO_URI);
-  let updated = 0;
-
   try {
-    await Product.createIndexes();
-    const cursor = Product.find({}, 'name tags').cursor();
-    for await (const product of cursor) {
-      await Product.updateOne(
-        { _id: product._id },
-        { $set: buildProductSearchIndex(product) }
-      );
-      updated++;
-      if (updated % 500 === 0) {
-        console.log(`Indexed ${updated} products...`);
-      }
-    }
-    console.log(`Product search index backfill complete: ${updated} products updated.`);
+    await ensureProductSearchIndex();
   } finally {
     await mongoose.disconnect();
   }

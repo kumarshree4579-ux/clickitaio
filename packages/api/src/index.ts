@@ -25,6 +25,7 @@ import settingsRoutes from './routes/settings';
 import cartsRoutes from './routes/carts';
 import usersRoutes from './routes/users';
 import eventsRoutes from './routes/events';
+import { ensureProductSearchIndex } from './services/productSearchIndex';
 
 // ── Startup validation ─────────────────────────────────
 const REQUIRED_ENV = ['PORT', 'JWT_SECRET', 'JWT_REFRESH_SECRET', 'MONGO_URI', 'ALLOWED_ORIGINS'];
@@ -88,7 +89,12 @@ async function start() {
     console.error('MongoDB connection error', err);
     process.exit(1);
   }
-  app.listen(port, () => console.log(`API listening on port ${port}`));
+  app.listen(port, () => {
+    console.log(`API listening on port ${port}`);
+    void ensureProductSearchIndex().catch(error => {
+      console.error('Product search index backfill failed; existing products may not have typo suggestions:', error);
+    });
+  });
 }
 
 start();
