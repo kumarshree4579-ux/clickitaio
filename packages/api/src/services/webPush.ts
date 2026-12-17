@@ -1,6 +1,8 @@
 import webpush from 'web-push';
+import { Expo } from 'expo-server-sdk';
 import { StoreSettings } from '../models/storeSettings';
 import { User } from '../models/user';
+import { DeviceToken } from '../models/deviceToken';
 import { WebPushSubscription } from '../models/webPushSubscription';
 
 export function getWebPushPublicKey(): string {
@@ -19,41 +21,78 @@ function getStatusCode(error: unknown): number | undefined {
   return typeof error.statusCode === 'number' ? error.statusCode : undefined;
 }
 
-export async function sendNewOrderWebPush(order: { _id: unknown; orderNumber: string; total: number }): Promise<void> {
+export async function sendNewOrderPush(order: { _id: unknown; orderNumber: string; total: number }): Promise<void> {
   const adminUsers = await User.find({
     role: { $in: ['super_admin', 'order_manager'] },
     isActive: true,
   }).select('_id').lean();
   if (!adminUsers.length) return;
 
-  const subscriptions = await WebPushSubscription.find({ userId: { $in: adminUsers.map(user => user._id) } });
-  if (!subscriptions.length) return;
+  const adminUserIds = adminUsers.map(user => user._id);
+  const [subscriptions, devices] = await Promise.all([
+    WebPushSubscription.find({ userId: { $in: adminUserIds } }),
+    DeviceToken.find({ userId: { $in: adminUserIds }, platform: 'apk' }).select('_id token').lean(),
+  ]);
+  if (!subscriptions.length && !devices.length) return;
 
-  getWebPushPublicKey();
   const settings = await StoreSettings.findOne().select('orderAlertSound').lean();
   const silent = settings?.orderAlertSound === 'none';
-  const payload = JSON.stringify({
-    title: 'New order received',
-    body: `Order #${order.orderNumber} - ₹${order.total.toLocaleString('en-IN')}`,
-    url: '/dashboard/orders',
-    tag: `new-order-${String(order._id)}`,
-    silent,
-    vibrate: silent ? [] : [600, 250, 600, 250, 600],
-  });
+  const messageBody = `Order #${order.orderNumber} - ₹${order.total.toLocaleString('en-IN')}`;
 
-  await Promise.all(subscriptions.map(async subscription => {
-    try {
-      await webpush.sendNotification({
-        endpoint: subscription.endpoint,
-        keys: subscription.keys,
-      }, payload);
-    } catch (error) {
-      const statusCode = getStatusCode(error);
-      if (statusCode === 404 || statusCode === 410) {
-        await WebPushSubscription.deleteOne({ _id: subscription._id });
-        return;
+  if (subscriptions.length) {
+    getWebPushPublicKey();
+    const payload = JSON.stringify({
+      title: 'New order received',
+      body: messageBody,
+      url: '/dashboard/orders',
+      tag: `new-order-${String(order._id)}`,
+      silent,
+      vibrate: silent ? [] : [600, 250, 600, 250, 600],
+    });
+
+    await Promise.all(subscriptions.map(async subscription => {
+      try {
+        await webpush.sendNotification({
+          endpoint: subscription.endpoint,
+          keys: subscription.keys,
+        }, payload);
+      } catch (error) {
+        const statusCode = getStatusCode(error);
+        if (statusCode === 404 || statusCode === 410) {
+          await WebPushSubscription.deleteOne({ _id: subscription._id });
+          return;
+        }
+        console.error(`Failed to send new-order web push to subscription ${subscription._id}:`, error);
       }
-      console.error(`Failed to send new-order push to subscription ${subscription._id}:`, error);
+    }));
+  }
+
+  const expo = new Expo();
+  const messages = devices
+    .filter(device => Expo.isExpoPushToken(device.token))
+    .map(device => ({
+      to: device.token,
+      title: 'New order received',
+      body: messageBody,
+      sound: silent ? null : 'default' as const,
+      priority: 'high' as const,
+      channelId: 'default',
+      data: { type: 'new_order', orderId: String(order._id), url: '/dashboard/orders' },
+    }));
+
+  for (const chunk of expo.chunkPushNotifications(messages)) {
+    try {
+      const tickets = await expo.sendPushNotificationsAsync(chunk);
+      tickets.forEach(ticket => {
+        if (ticket.status === 'error') {
+          console.error('Failed to send new-order APK push:', {
+            message: ticket.message,
+            details: ticket.details,
+          });
+        }
+      });
+    } catch (error) {
+      console.error('Failed to send new-order APK push chunk:', error);
     }
-  }));
+  }
 }

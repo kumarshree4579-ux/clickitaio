@@ -99,7 +99,7 @@ export default function WebPushControl() {
             {status === 'enabled' ? 'This device is enabled' : status === 'unsupported' ? 'Push is not supported here' : 'Enable alerts on this device'}
           </p>
           <p className="mt-1 text-xs leading-5 text-gray-500">
-            Admin tries to enable alerts when the dashboard loads. If your browser blocks the prompt, use the button below. iPhone and iPad require Admin to be installed to the Home Screen.
+            Admin tries to enable alerts when the dashboard loads. If your browser blocks the prompt, use the button below. On Android, allow sound and vibration for Clickit Admin or the browser site notifications in system settings. Background PWA alerts use the Android notification sound, not the in-dashboard ringtone.
           </p>
         </div>
         <button
