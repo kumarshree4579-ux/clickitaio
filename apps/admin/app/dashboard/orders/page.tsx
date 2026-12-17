@@ -365,7 +365,7 @@ function OrdersContent() {
                     Accept Order
                   </button>
                   <button onClick={() => {
-                    const remark = window.prompt("Enter rejection remark for the customer (e.g., Out of stock):");
+                    const remark = window.prompt('Enter a message for the customer explaining why the order is being cancelled (e.g., "This item is currently out of stock.").');
                     if (remark !== null) updateStatus('cancelled', remark);
                   }} className="flex-1 bg-red-500 hover:bg-red-600 text-white py-3 rounded-xl text-sm font-extrabold uppercase tracking-widest transition-all shadow-sm">
                     Reject Order

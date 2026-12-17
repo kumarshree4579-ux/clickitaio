@@ -202,7 +202,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       await apiFetch(`/orders/${orderId}/status`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'accepted', note: 'Auto/manual accepted from dashboard' }),
+        body: JSON.stringify({ status: 'accepted', note: 'Your order has been accepted by the store.' }),
       });
     } catch {}
     // Remove from queue
