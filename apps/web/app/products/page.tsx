@@ -1,11 +1,15 @@
 import ProductCard from '../../components/ProductCard';
 import ProductsClient from './ProductsClient';
 import Link from 'next/link';
+import RelatedProducts from '../../components/RelatedProducts';
 
 import API from '../../lib/api';
 
 async function getData(sp: any) {
   const params = new URLSearchParams({ limit: '20', status: 'active', page: sp.page || '1' });
+  const selectedProductId = typeof sp.selected === 'string' && /^[a-f\d]{24}$/i.test(sp.selected)
+    ? sp.selected
+    : null;
   if (sp.q) params.set('q', sp.q);
   if (sp.category) params.set('category', sp.category);
   if (sp.brand) params.set('brand', sp.brand);
@@ -16,15 +20,25 @@ async function getData(sp: any) {
   if (sp.sort === 'price_desc') params.set('sort', 'price_desc');
   if (sp.sort === 'newest') params.set('sort', 'newest');
   try {
-    const [prodRes, catsRes, brandsRes] = await Promise.all([
+    const [prodRes, catsRes, brandsRes, selectedRes] = await Promise.all([
       fetch(`${API}/products?${params}`, { cache: 'no-store' }),
       fetch(`${API}/categories`, { cache: 'no-store' }),
       fetch(`${API}/brands`, { cache: 'no-store' }),
+      selectedProductId
+        ? fetch(`${API}/products/${selectedProductId}`, { cache: 'no-store' })
+        : Promise.resolve(null),
     ]);
     const [data, categories, brands] = await Promise.all([prodRes.json(), catsRes.json(), brandsRes.json()]);
-    return { products: data.items || [], total: data.total || 0, categories, brands };
+    const selectedProduct = selectedRes?.ok ? await selectedRes.json() : null;
+    return {
+      products: data.items || [],
+      total: data.total || 0,
+      categories,
+      brands,
+      selectedProduct: selectedProduct?.status === 'active' ? selectedProduct : null,
+    };
   } catch {
-    return { products: [], total: 0, categories: [], brands: [] };
+    return { products: [], total: 0, categories: [], brands: [], selectedProduct: null };
   }
 }
 
@@ -32,7 +46,7 @@ import ReloadButton from '../../components/ReloadButton';
 
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<any> }) {
   const sp = await searchParams;
-  const { products, total, categories, brands } = await getData(sp);
+  const { products, total, categories, brands, selectedProduct } = await getData(sp);
   const page = parseInt(sp.page || '1');
   const topCats = (categories as any[]).filter(c => !c.parent);
 
@@ -48,6 +62,11 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   let sorted = [...products];
   if (sp.sort === 'price_asc') sorted.sort((a: any, b: any) => a.sellingPrice - b.sellingPrice);
   else if (sp.sort === 'price_desc') sorted.sort((a: any, b: any) => b.sellingPrice - a.sellingPrice);
+  if (selectedProduct) {
+    sorted = [selectedProduct, ...sorted.filter((product: any) => product._id !== selectedProduct._id)];
+  }
+  const selectedIsInResults = selectedProduct && products.some((product: any) => product._id === selectedProduct._id);
+  const displayedTotal = total + (selectedProduct && !selectedIsInResults ? 1 : 0);
 
   return (
     <>
@@ -66,7 +85,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           sp={sp}
           topCats={topCats}
           brands={brands as any[]}
-          total={total}
+          total={displayedTotal}
           page={page}
           activeFilters={activeFilters}
         >
@@ -92,6 +111,13 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           )}
 
         </ProductsClient>
+        {selectedProduct?.category?._id && selectedProduct.category.name && (
+          <RelatedProducts
+            categoryId={selectedProduct.category._id}
+            categoryName={selectedProduct.category.name}
+            excludeId={selectedProduct._id}
+          />
+        )}
       </main>
     </>
   );

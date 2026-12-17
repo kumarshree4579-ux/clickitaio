@@ -26,6 +26,7 @@ export default function ProductsClient({ sp, topCats, brands, total, page, activ
   function buildUrl(extra: Record<string, string>) {
     const p = new URLSearchParams();
     if (sp.q) p.set('q', sp.q);
+    if (sp.selected) p.set('selected', sp.selected);
     if (sp.category) p.set('category', sp.category);
     if (sp.brand) p.set('brand', sp.brand);
     if (sp.sort) p.set('sort', sp.sort);
@@ -100,6 +101,7 @@ export default function ProductsClient({ sp, topCats, brands, total, page, activ
   function removeFilter(key: string) {
     const p = new URLSearchParams();
     if (sp.q) p.set('q', sp.q);
+    if (sp.selected) p.set('selected', sp.selected);
     if (sp.sort) p.set('sort', sp.sort);
     if (key !== 'category' && sp.category) p.set('category', sp.category);
     if (key !== 'brand' && sp.brand) p.set('brand', sp.brand);

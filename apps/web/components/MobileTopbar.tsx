@@ -4,7 +4,7 @@ import { useSearchParams, usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import API from '../lib/api';
 
-type TopbarTab = {
+export type TopbarTab = {
   label: string;
   categorySlug?: string;
   categorySlugs?: string[];
@@ -22,10 +22,10 @@ function getTabHref(tab: TopbarTab): string {
   return `/products?${new URLSearchParams({ category: categorySlugs.join(',') })}`;
 }
 
-export default function MobileTopbar() {
+export default function MobileTopbar({ initialTabs }: { initialTabs: TopbarTab[] }) {
   const searchParams = useSearchParams();
   const pathname = usePathname();
-  const [tabs, setTabs] = useState<TopbarTab[]>([]);
+  const [tabs, setTabs] = useState<TopbarTab[]>(initialTabs);
 
   useEffect(() => {
     const shouldShowTabs = pathname === '/'

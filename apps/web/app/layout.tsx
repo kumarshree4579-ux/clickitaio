@@ -106,7 +106,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <LocationProvider>
             <SplashLoader />
             <ProfileCompletePrompt />
-            <GlobalHeader />
+            <GlobalHeader topbarTabs={Array.isArray(settings?.topbarTabs) ? settings.topbarTabs : []} />
             {children}
             <AuthAwareFooter><Footer /></AuthAwareFooter>
             <MobileBottomNav />

@@ -2,8 +2,9 @@
 
 import { usePathname } from 'next/navigation';
 import Header from './Header';
+import type { TopbarTab } from './MobileTopbar';
 
-export default function GlobalHeader() {
+export default function GlobalHeader({ topbarTabs }: { topbarTabs: TopbarTab[] }) {
   const pathname = usePathname();
 
   // Don't show the global header on authentication pages or dedicated full-screen app pages
@@ -13,5 +14,5 @@ export default function GlobalHeader() {
     return null;
   }
 
-  return <Header />;
+  return <Header topbarTabs={topbarTabs} />;
 }

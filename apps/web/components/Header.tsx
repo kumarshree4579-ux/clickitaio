@@ -4,6 +4,7 @@ import { useEffect, useState, useRef, useCallback, Suspense } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import API from '../lib/api';
 import MobileTopbar from './MobileTopbar';
+import type { TopbarTab } from './MobileTopbar';
 import { useLocation } from '../lib/LocationContext';
 
 interface SuggestGroup {
@@ -11,7 +12,7 @@ interface SuggestGroup {
   items: { _id: string; name: string; image: string | null; sellingPrice: number; mrp: number }[];
 }
 
-export default function Header() {
+export default function Header({ topbarTabs }: { topbarTabs: TopbarTab[] }) {
   const router = useRouter();
   const [cartCount, setCartCount] = useState(0);
   const [user, setUser] = useState<{ name?: string; email: string } | null>(null);
@@ -73,10 +74,17 @@ export default function Header() {
   function handleSearch(e: React.FormEvent) {
     e.preventDefault();
     if (activeIdx >= 0 && flatItems[activeIdx]) {
-      router.push(`/products/${flatItems[activeIdx]._id}`);
+      openSearchResults(flatItems[activeIdx]._id);
     } else if (search.trim()) {
-      router.push(`/products?q=${encodeURIComponent(search.trim())}`);
+      openSearchResults();
     }
+  }
+
+  function openSearchResults(selectedProductId?: string) {
+    const params = new URLSearchParams();
+    if (search.trim()) params.set('q', search.trim());
+    if (selectedProductId) params.set('selected', selectedProductId);
+    router.push(`/products?${params.toString()}`);
     setShowSuggest(false);
     setSearch('');
   }
@@ -142,7 +150,7 @@ export default function Header() {
               const isActive = globalIdx === activeIdx;
               return (
                 <button key={item._id}
-                  onMouseDown={() => { router.push(`/products/${item._id}`); setShowSuggest(false); setSearch(''); }}
+                  onMouseDown={() => openSearchResults(item._id)}
                   className={`w-full flex items-center gap-3 px-4 py-2.5 hover:bg-primary-light transition-colors text-left ${isActive ? 'bg-primary-light' : ''}`}>
                   <div className="w-9 h-9 bg-gray-100 rounded-lg overflow-hidden flex items-center justify-center shrink-0">
                     {item.image ? <img src={item.image} alt={item.name} className="w-full h-full object-cover" /> : <span className="text-gray-300 text-lg">📦</span>}
@@ -200,7 +208,7 @@ export default function Header() {
 
             {/* Category Tabs — desktop inline */}
             <Suspense fallback={null}>
-              <MobileTopbar />
+              <MobileTopbar initialTabs={topbarTabs} />
             </Suspense>
 
             {/* Search Bar */}
@@ -350,7 +358,7 @@ export default function Header() {
         {/* Tabs row — only on / and /products */}
         {hasTopbarTabs && (
           <Suspense fallback={<div className="h-9" />}>
-            <MobileTopbar />
+            <MobileTopbar initialTabs={topbarTabs} />
           </Suspense>
         )}
       </div>
