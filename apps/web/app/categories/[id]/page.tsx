@@ -33,9 +33,9 @@ export default async function CategoryDetailPage({
           <div className="w-20 h-20 bg-white rounded-full flex items-center justify-center shadow-sm mb-5">
             <span className="text-4xl">🗂️</span>
           </div>
-          <h2 className="text-xl font-bold text-gray-800 mb-2">No Categories Found</h2>
-          <p className="text-gray-500 mb-6 max-w-md">We couldn't load the categories right now. The server might be busy or unreachable.</p>
-          <ReloadButton label="Reload Categories" />
+          <h2 className="text-xl font-bold text-gray-800 mb-2">Categories are temporarily unavailable</h2>
+          <p className="text-gray-500 mb-6 max-w-md">Please try again in a moment.</p>
+          <ReloadButton label="Try again" />
         </main>
       </div>
     );

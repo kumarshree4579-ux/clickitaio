@@ -60,7 +60,7 @@ router.get('/:orderId', async (req: Request, res: Response) => {
   <div class="header">
     <div>
       <div class="logo">Clickit</div>
-      <p style="color:#6b7280;font-size:13px;margin-top:4px">muazzam05021989@gmail.com · +91 98391 3623</p>
+      <p style="color:#6b7280;font-size:13px;margin-top:4px">muazzam05021989@gmail.com · +91 76520 94002</p>
     </div>
     <div style="text-align:right">
       <div style="font-size:28px;font-weight:bold;color:#111">INVOICE</div>

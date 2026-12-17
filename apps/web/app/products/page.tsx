@@ -102,11 +102,11 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                   </svg>
                 </div>
-                <p className="text-gray-500 font-medium">No products found for these filters</p>
+                <p className="text-gray-500 font-medium">We couldn't find products matching these filters.</p>
                 <Link href="/products" className="text-primary text-sm hover:underline mt-2">Clear all filters</Link>
               </div>
             ) : (
-              <ReloadButton message="No products found or failed to load." />
+              <ReloadButton message="Products are temporarily unavailable. Please try again." label="Try again" />
             )
           )}
 

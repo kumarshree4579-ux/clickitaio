@@ -88,7 +88,7 @@ export default function CheckoutPage() {
     });
     const saved = await res.json();
     if (!res.ok) {
-      alert(saved.error || 'Failed to save address');
+      alert(saved.error || "We couldn't save your address. Please try again.");
       return;
     }
     if (isEdit) {
@@ -118,7 +118,7 @@ export default function CheckoutPage() {
       return;
     }
     if (storeSettings?.hasZones && !selectedAddr.location) {
-      setError('Address requires map location. Please add a new address.');
+      setError('Please add a delivery location to this address before placing your order.');
       return;
     }
     setLoading(true); setError('');
@@ -133,7 +133,7 @@ export default function CheckoutPage() {
         }),
       });
       const data = await res.json();
-      if (!res.ok) { setError(data.error || 'Failed to place order'); setLoading(false); return; }
+      if (!res.ok) { setError(data.error || "We couldn't place your order. Please try again."); setLoading(false); return; }
 
       if (paymentMethod === 'cod') {
         localStorage.removeItem('cart');
@@ -170,7 +170,7 @@ export default function CheckoutPage() {
               window.dispatchEvent(new Event('cart-updated'));
               router.push(`/orders/${data.order._id}?success=1`);
             } else {
-              setError('Payment verification failed');
+              setError("We couldn't verify the payment. If your account was charged, please contact support.");
             }
           },
           prefill: { name: selectedAddr.name, contact: selectedAddr.phone },
@@ -180,7 +180,7 @@ export default function CheckoutPage() {
         new window.Razorpay(options).open();
       };
     } catch {
-      setError('Something went wrong');
+      setError("We couldn't place your order. Please try again.");
     } finally {
       setLoading(false);
     }

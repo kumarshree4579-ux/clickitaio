@@ -15,7 +15,7 @@ export default function Footer() {
               C/o Fareed Ahmad Khan, Purainia Talab, Balrampur, Uttar Pradesh 271201, India
             </address>
             <a href="mailto:muazzam05021989@gmail.com" className="block text-xs mt-2 hover:text-white">muazzam05021989@gmail.com</a>
-            <a href="tel:+91983913623" className="block text-xs mt-1 hover:text-white">+91 98391 3623</a>
+            <a href="tel:+917652094002" className="block text-xs mt-1 hover:text-white">+91 76520 94002</a>
           </div>
 
           <div>

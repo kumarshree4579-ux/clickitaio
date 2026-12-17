@@ -50,9 +50,9 @@ router.post('/verify-otp', otpLimiter, validate(OtpVerifySchema), async (req: Re
   if (email) {
     const normalizedEmail = email.toLowerCase().trim();
     record = await OTP.findOne({ email: normalizedEmail, used: false, expiresAt: { $gt: new Date() } }).sort({ createdAt: -1 });
-    if (!record) return res.status(400).json({ error: 'OTP expired or not found' });
+    if (!record) return res.status(400).json({ error: 'Your verification code has expired. Request a new code and try again.' });
     const match = await bcrypt.compare(String(otp), record.hashedOtp);
-    if (!match) return res.status(400).json({ error: 'Invalid OTP' });
+    if (!match) return res.status(400).json({ error: 'That verification code is incorrect. Check it and try again.' });
     record.used = true;
     await record.save();
     
@@ -61,9 +61,9 @@ router.post('/verify-otp', otpLimiter, validate(OtpVerifySchema), async (req: Re
   } else if (mobile) {
     const normalizedMobile = mobile.trim();
     record = await OTP.findOne({ mobile: normalizedMobile, used: false, expiresAt: { $gt: new Date() } }).sort({ createdAt: -1 });
-    if (!record) return res.status(400).json({ error: 'OTP expired or not found' });
+    if (!record) return res.status(400).json({ error: 'Your verification code has expired. Request a new code and try again.' });
     const match = await bcrypt.compare(String(otp), record.hashedOtp);
-    if (!match) return res.status(400).json({ error: 'Invalid OTP' });
+    if (!match) return res.status(400).json({ error: 'That verification code is incorrect. Check it and try again.' });
     record.used = true;
     await record.save();
     
@@ -71,7 +71,7 @@ router.post('/verify-otp', otpLimiter, validate(OtpVerifySchema), async (req: Re
     if (!user) user = await User.create({ mobile: normalizedMobile, name: name?.trim() || undefined });
   }
 
-  if (!user) return res.status(400).json({ error: 'User creation failed' });
+  if (!user) return res.status(400).json({ error: "We couldn't create your account. Please try again." });
   const accessToken = signAccessToken({ sub: user._id.toString(), email: user.email });
   const refreshToken = signRefreshToken({ sub: user._id.toString() });
   
@@ -91,9 +91,9 @@ router.post('/login', loginLimiter, validate(LoginSchema), async (req: Request, 
   const { email, password } = req.body;
   const normalizedEmail = email.toLowerCase().trim();
   const user = await User.findOne({ email: normalizedEmail, isActive: true });
-  if (!user || !user.passwordHash) return res.status(401).json({ error: 'Invalid credentials' });
+  if (!user || !user.passwordHash) return res.status(401).json({ error: 'The email or password is incorrect.' });
   const valid = await bcrypt.compare(String(password), user.passwordHash);
-  if (!valid) return res.status(401).json({ error: 'Invalid credentials' });
+  if (!valid) return res.status(401).json({ error: 'The email or password is incorrect.' });
   const accessToken = signAccessToken({ sub: user._id.toString(), email: user.email });
   const refreshToken = signRefreshToken({ sub: user._id.toString() });
 
@@ -118,7 +118,7 @@ router.post('/refresh', async (req: Request, res: Response) => {
     if (!session) return res.status(401).json({ error: 'Session expired or revoked' });
 
     const user = await User.findById(payload.sub).select('email role isActive');
-    if (!user || !user.isActive) return res.status(401).json({ error: 'User not found or inactive' });
+    if (!user || !user.isActive) return res.status(401).json({ error: 'Your account is unavailable. Please contact support.' });
     
     await Session.updateOne({ _id: session._id }, { $set: { lastActive: new Date() } });
 
@@ -157,7 +157,7 @@ router.put('/me', requireAuth, validate(ProfileUpdateSchema), async (req: Authed
       return res.status(409).json({ error: 'This mobile number is already linked to another account.' });
     }
     console.error('Failed to update current user profile:', error);
-    return res.status(500).json({ error: 'Update failed' });
+    return res.status(500).json({ error: "We couldn't update your profile. Please try again." });
   }
 });
 

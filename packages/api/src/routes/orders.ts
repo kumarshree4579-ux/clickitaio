@@ -32,7 +32,7 @@ router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, 
     let subtotal = 0;
     for (const item of items) {
       const product = await Product.findById(item._id);
-      if (!product) return res.status(400).json({ error: `Product ${item._id} not found` });
+      if (!product) return res.status(400).json({ error: 'One or more items in your cart are no longer available. Please review your cart and try again.' });
       if (product.stock < item.qty) return res.status(400).json({ error: `Insufficient stock for ${product.name}` });
       orderItems.push({ product: product._id, name: product.name, sku: product.sku, image: product.images[0]?.url, price: product.sellingPrice, mrp: product.mrp, qty: item.qty });
       subtotal += product.sellingPrice * item.qty;
@@ -104,8 +104,9 @@ router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, 
     }
 
     return res.status(201).json({ order });
-  } catch (err: any) {
-    return res.status(500).json({ error: err.message || 'Server error' });
+  } catch (error) {
+    console.error('Failed to create order:', error);
+    return res.status(500).json({ error: "We couldn't place your order. Please try again." });
   }
 });
 
@@ -114,7 +115,7 @@ router.post('/verify-payment', requireAuth, async (req: AuthedRequest, res: Resp
     const { orderId, razorpayOrderId, razorpayPaymentId, razorpaySignature } = req.body;
     const secret = process.env.RAZORPAY_KEY_SECRET || '';
     const expectedSig = crypto.createHmac('sha256', secret).update(`${razorpayOrderId}|${razorpayPaymentId}`).digest('hex');
-    if (expectedSig !== razorpaySignature) return res.status(400).json({ error: 'Invalid payment signature' });
+    if (expectedSig !== razorpaySignature) return res.status(400).json({ error: "We couldn't verify your payment. Please try again or contact support if your account was charged." });
     const order = await Order.findByIdAndUpdate(orderId, {
       paymentStatus: 'paid', status: 'confirmed', razorpayPaymentId,
       $push: { statusHistory: { status: 'confirmed', at: new Date(), note: 'Payment received' } },
@@ -140,8 +141,9 @@ router.post('/verify-payment', requireAuth, async (req: AuthedRequest, res: Resp
       }
     }
     return res.json({ success: true, order });
-  } catch {
-    return res.status(500).json({ error: 'Server error' });
+  } catch (error) {
+    console.error('Failed to verify order payment:', error);
+    return res.status(500).json({ error: "We couldn't verify your payment. Please try again." });
   }
 });
 
@@ -168,10 +170,10 @@ router.get('/', requireAuth, async (req: AuthedRequest, res: Response) => {
 
 router.get('/:id', requireAuth, async (req: AuthedRequest, res: Response) => {
   const order = await Order.findById(req.params.id).populate('customer', 'name email').populate('items.product', 'name slug');
-  if (!order) return res.status(404).json({ error: 'Not found' });
+  if (!order) return res.status(404).json({ error: "We couldn't find this order." });
   const customerId = (order.customer as any)?._id?.toString() ?? order.customer.toString();
   if (!['super_admin', 'order_manager'].includes(req.user!.role) && customerId !== req.user!.sub) {
-    return res.status(403).json({ error: 'Forbidden' });
+    return res.status(404).json({ error: "We couldn't find this order." });
   }
   return res.json(order);
 });

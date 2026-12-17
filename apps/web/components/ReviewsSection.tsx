@@ -46,7 +46,7 @@ export default function ReviewsSection({ productId }: { productId: string }) {
   async function submitReview(e: React.FormEvent) {
     e.preventDefault();
     const token = localStorage.getItem('token');
-    if (!token) { setError('Please login to submit a review'); return; }
+    if (!token) { setError('Sign in to submit a review.'); return; }
     setSubmitting(true); setError('');
     const res = await apiFetch('/reviews', {
       method: 'POST',

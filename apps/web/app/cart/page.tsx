@@ -179,7 +179,7 @@ export default function CartPage() {
 
     if (!token) {
       setCouponError(
-        'Please login to apply coupons'
+        'Sign in to apply a coupon.'
       );
       setCouponLoading(false);
       return;
@@ -205,7 +205,7 @@ export default function CartPage() {
       if (!res.ok) {
         setCouponError(
           data?.error ||
-            'Unable to apply this coupon'
+            "We couldn't apply this coupon. Please check the code and try again."
         );
         return;
       }
@@ -221,7 +221,7 @@ export default function CartPage() {
       setShowCoupons(false);
     } catch {
       setCouponError(
-        'Something went wrong. Please try again.'
+        "We couldn't apply this coupon. Please try again."
       );
     } finally {
       setCouponLoading(false);

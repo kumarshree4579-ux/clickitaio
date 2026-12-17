@@ -26,7 +26,7 @@ export default async function CategoriesPage() {
         <ScrollSpyLayout categories={mainCategories} />
       ) : (
         <main className="w-full px-3 sm:px-6 lg:px-8 py-9 max-w-4xl mx-auto text-center">
-          <ReloadButton message="No categories found or failed to load." />
+          <ReloadButton message="Categories are temporarily unavailable. Please try again." label="Try again" />
         </main>
       )}
     </>

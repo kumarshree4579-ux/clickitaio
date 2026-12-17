@@ -7,10 +7,10 @@ export default function SupportPage() {
   const [searchQuery, setSearchQuery] = useState('');
 
   const faqs = [
-    { q: 'How can I track my order?', a: 'You can track your order by logging into your account and visiting the "My Orders" section. You will also receive an email with tracking details once your order has been dispatched.' },
-    { q: 'What is your return policy?', a: 'We offer a 30-day return policy for all unused items in their original packaging. Please ensure the tags are intact before initiating a return from your account dashboard.' },
-    { q: 'How long does delivery take?', a: 'Delivery typically takes 3-5 business days depending on your location. Express delivery options are available at checkout for next-day arrival in select cities.' },
-    { q: 'Do you offer international shipping?', a: 'Currently, we only ship nationwide. We hope to expand internationally soon! Keep an eye on our newsletter for updates regarding new shipping destinations.' },
+    { q: 'How can I track my order?', a: 'Sign in to your account and open My Orders to check the latest status of your order.' },
+    { q: 'What is your return policy?', a: 'Return eligibility and any applicable time limits depend on the product. Review the product and order details, or contact us with your order number to confirm the next steps.' },
+    { q: 'How long does delivery take?', a: 'Delivery availability and estimated times depend on your location. Enter your address at checkout to see the options and estimated delivery time for your order.' },
+    { q: 'Do you offer international shipping?', a: 'We deliver to supported locations in India. Enter your address at checkout to check whether delivery is available in your area.' },
   ];
 
   const filteredFaqs = faqs.filter(f => f.q.toLowerCase().includes(searchQuery.toLowerCase()) || f.a.toLowerCase().includes(searchQuery.toLowerCase()));
@@ -26,7 +26,7 @@ export default function SupportPage() {
         <div className="max-w-3xl mx-auto text-center relative z-10">
           <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight mb-3 sm:mb-4">Help & Support</h1>
           <p className="text-primary-light text-xs sm:text-base max-w-lg mx-auto mb-5 sm:mb-8">
-            Need help with your recent orders or account? Search our FAQs or get in touch with our team.
+            Find answers about your orders, delivery, returns, and account.
           </p>
           
           <div className="relative max-w-xl mx-auto shadow-lg shadow-indigo-900/20 rounded-2xl">
@@ -47,10 +47,10 @@ export default function SupportPage() {
       <div className="bg-gradient-to-b from-indigo-50 to-white pt-10 sm:pt-16 pb-14 sm:pb-20 px-3 sm:px-4 border-b border-gray-100">
         <div className="max-w-3xl mx-auto text-center">
           <h1 className="text-2xl sm:text-5xl font-extrabold text-gray-900 tracking-tight mb-4 sm:mb-6">
-            How can we help you?
+            Contact our team
           </h1>
           <p className="text-sm sm:text-lg text-gray-500 max-w-xl mx-auto">
-            Need assistance? We're here to help. Browse our frequently asked questions or get in touch with our dedicated support team below.
+            Choose email or phone for help with an order, delivery, or account.
           </p>
         </div>
       </div>
@@ -59,20 +59,20 @@ export default function SupportPage() {
         
         {/* Contact Cards */}
         <div className="grid grid-cols-2 gap-3 sm:gap-6 mb-8 sm:mb-12">
-          <a href="mailto:support@ecomstore.com" className="bg-white p-4 sm:p-8 rounded-2xl sm:rounded-3xl shadow-sm border border-gray-100 hover:shadow-md hover:border-primary-light hover:-translate-y-1 transition-all duration-300 text-center flex flex-col items-center group">
+          <a href="mailto:muazzam05021989@gmail.com" className="bg-white p-4 sm:p-8 rounded-2xl sm:rounded-3xl shadow-sm border border-gray-100 hover:shadow-md hover:border-primary-light hover:-translate-y-1 transition-all duration-300 text-center flex flex-col items-center group">
             <div className="w-10 h-10 sm:w-16 sm:h-16 bg-primary-light text-primary rounded-xl sm:rounded-2xl flex items-center justify-center mb-2.5 sm:mb-4 group-hover:bg-primary group-hover:text-white transition-colors duration-300">
               <svg className="w-5 h-5 sm:w-8 sm:h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
             </div>
             <h3 className="text-sm sm:text-lg font-bold text-gray-900 mb-0.5 sm:mb-1">Email Us</h3>
-            <p className="text-gray-500 text-[10px] sm:text-sm font-medium truncate w-full">support@ecomstore.com</p>
+            <p className="text-gray-500 text-[10px] sm:text-sm font-medium truncate w-full">muazzam05021989@gmail.com</p>
           </a>
 
-          <a href="tel:+18001234567" className="bg-white p-4 sm:p-8 rounded-2xl sm:rounded-3xl shadow-sm border border-gray-100 hover:shadow-md hover:border-emerald-100 hover:-translate-y-1 transition-all duration-300 text-center flex flex-col items-center group">
+          <a href="tel:+917652094002" className="bg-white p-4 sm:p-8 rounded-2xl sm:rounded-3xl shadow-sm border border-gray-100 hover:shadow-md hover:border-emerald-100 hover:-translate-y-1 transition-all duration-300 text-center flex flex-col items-center group">
             <div className="w-10 h-10 sm:w-16 sm:h-16 bg-emerald-50 text-emerald-600 rounded-xl sm:rounded-2xl flex items-center justify-center mb-2.5 sm:mb-4 group-hover:bg-emerald-600 group-hover:text-white transition-colors duration-300">
               <svg className="w-5 h-5 sm:w-8 sm:h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" /></svg>
             </div>
             <h3 className="text-sm sm:text-lg font-bold text-gray-900 mb-0.5 sm:mb-1">Call Us</h3>
-            <p className="text-gray-500 text-[10px] sm:text-sm font-medium">+1 (800) 123-4567</p>
+            <p className="text-gray-500 text-[10px] sm:text-sm font-medium">+91 76520 94002</p>
           </a>
         </div>
 
@@ -114,7 +114,7 @@ export default function SupportPage() {
               </div>
             )) : (
               <div className="bg-white rounded-2xl shadow-sm p-8 text-center border border-gray-100">
-                <p className="text-gray-500">No FAQs found matching your search.</p>
+                <p className="text-gray-500">No FAQs match your search.</p>
               </div>
             )}
           </div>

@@ -69,7 +69,7 @@ export default function LoginPage() {
       setCountdown(30); 
       setIsNewUser(data.isNewUser); 
     }
-    else { setError(data.error || 'Failed to send OTP'); }
+    else { setError(data.error || "We couldn't send a verification code. Please try again."); }
   }
 
   async function verifyOtp(e: React.FormEvent) {
@@ -88,7 +88,7 @@ export default function LoginPage() {
     });
     const data = await res.json();
     setLoading(false);
-    if (!res.ok) { setError(data.error || 'Invalid OTP'); return; }
+    if (!res.ok) { setError(data.error || 'That verification code is incorrect. Please try again.'); return; }
     localStorage.setItem('token', data.accessToken);
     localStorage.setItem('refreshToken', data.refreshToken);
     localStorage.setItem('user', JSON.stringify(data.user));

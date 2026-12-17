@@ -241,7 +241,7 @@ export default function ProductsClient({ sp, topCats, brands, total, page, activ
                 <div className="w-8 h-8 border-4 border-gray-200 border-t-primary rounded-full animate-spin"></div>
               ) : error ? (
                 <div className="flex flex-col items-center gap-3 bg-red-50 px-6 py-4 rounded-2xl border border-red-100">
-                  <p className="text-sm font-medium text-red-600">Failed to load more products.</p>
+                  <p className="text-sm font-medium text-red-600">We couldn't load more products. Please try again.</p>
                   <button onClick={loadMore} className="bg-red-500 hover:bg-red-600 transition-colors text-white px-5 py-2 rounded-xl text-sm font-semibold shadow-sm">Try again</button>
                 </div>
               ) : null}

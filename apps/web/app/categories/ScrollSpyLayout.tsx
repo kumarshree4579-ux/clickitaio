@@ -81,7 +81,7 @@ function CategorySpySection({ category, onVisible }: { category: any, onVisible:
       ) : (
         <div className="text-center py-10 bg-white rounded-2xl border border-gray-100">
            <span className="text-3xl text-gray-300">📦</span>
-           <p className="text-gray-500 font-medium text-xs mt-2">No products found</p>
+           <p className="text-gray-500 font-medium text-xs mt-2">No products are currently available in this category.</p>
         </div>
       )}
     </section>

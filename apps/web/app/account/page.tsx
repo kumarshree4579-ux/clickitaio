@@ -35,7 +35,7 @@ export default function AccountPage() {
         body: JSON.stringify({ name, mobile }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to update profile');
+      if (!res.ok) throw new Error(data.error || "We couldn't update your profile. Please try again.");
 
       setUser(data);
       localStorage.setItem('user', JSON.stringify(data));

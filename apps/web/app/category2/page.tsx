@@ -34,7 +34,7 @@ export default async function Category2Page() {
   if (!mainCategories.length) {
     return (
       <main className="mx-auto w-full max-w-4xl px-4 py-10 text-center">
-        <ReloadButton message="No categories found or failed to load." />
+        <ReloadButton message="Categories are temporarily unavailable. Please try again." label="Try again" />
       </main>
     );
   }

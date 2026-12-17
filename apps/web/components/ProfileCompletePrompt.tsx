@@ -50,11 +50,11 @@ export default function ProfileCompletePrompt() {
         body: JSON.stringify({ name, mobile }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `Failed to update profile (${res.status}).`);
+      if (!res.ok) throw new Error(data.error || "We couldn't save your profile. Please try again.");
       localStorage.setItem('user', JSON.stringify(data));
       setShow(false);
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Failed to update profile.');
+      setError(saveError instanceof Error ? saveError.message : "We couldn't save your profile. Please try again.");
     } finally {
       setSaving(false);
     }

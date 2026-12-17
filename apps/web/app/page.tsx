@@ -163,7 +163,7 @@ export default async function HomePage() {
 
           {failed ? (
             <div className="py-24">
-              <ReloadButton message="Failed to load products" label="Try again" />
+              <ReloadButton message="We couldn't load products. Please try again." label="Try again" />
             </div>
           ) : featured.length === 0 && newArrivals.length === 0 && (
             <div className="text-center py-24">

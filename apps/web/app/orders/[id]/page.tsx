@@ -59,12 +59,12 @@ function OrderDetail() {
         .then(async (r) => {
           const data = await r.json().catch(() => ({}));
           if (!r.ok) {
-            setOrder((prev: any) => prev || { error: data.error || 'Unable to load order.' });
+            setOrder((prev: any) => prev || { error: data.error || "We couldn't load your order. Please try again." });
           } else {
             setOrder(data);
           }
         })
-        .catch(() => setOrder((prev: any) => prev || { error: 'Unable to load order.' }))
+        .catch(() => setOrder((prev: any) => prev || { error: "We couldn't load your order. Please try again." }))
         .finally(() => setLoading(false));
     }
 
@@ -75,7 +75,7 @@ function OrderDetail() {
   }, [params.id]);
 
   async function cancelOrder() {
-    if (!confirm('Cancel this order?')) return;
+    if (!confirm('Are you sure you want to cancel this order?')) return;
     setCancelling(true);
     const res = await apiFetch(`/orders/${order._id}/cancel`, {
       method: 'PUT'

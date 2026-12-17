@@ -31,17 +31,26 @@ async function migrateCmsPages() {
       if (!existing) {
         await CmsPage.create(page);
         created++;
-      } else if (existing.content === LEGACY_CONTENT[page.slug]) {
-        existing.set({
-          title: page.title,
-          content: page.content,
-          metaTitle: page.metaTitle,
-          metaDescription: page.metaDescription,
-        });
-        await existing.save();
-        updated++;
       } else {
-        skipped++;
+        const updatedContent = existing.content
+          .split('tel:+91983913623').join('tel:+917652094002')
+          .split('+91 98391 3623').join('+91 76520 94002');
+        if (updatedContent !== existing.content) {
+          existing.content = updatedContent;
+          await existing.save();
+          updated++;
+        } else if (existing.content === LEGACY_CONTENT[page.slug]) {
+          existing.set({
+            title: page.title,
+            content: page.content,
+            metaTitle: page.metaTitle,
+            metaDescription: page.metaDescription,
+          });
+          await existing.save();
+          updated++;
+        } else {
+          skipped++;
+        }
       }
     }
 
