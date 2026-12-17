@@ -15,6 +15,7 @@ export default function InventoryPage() {
   const [adjNote, setAdjNote] = useState('');
   const [adjType, setAdjType] = useState('adjustment');
   const [tab, setTab] = useState<'all' | 'low'>('all');
+  const [search, setSearch] = useState('');
   const [saving, setSaving] = useState(false);
 
   async function load() {
@@ -53,6 +54,12 @@ export default function InventoryPage() {
     purchase: 'text-green-600', sale: 'text-red-500', adjustment: 'text-blue-600',
     return: 'text-yellow-600', transfer: 'text-purple-600',
   };
+  const query = search.trim().toLowerCase();
+  const filteredProducts = products.filter(product =>
+    !query
+    || product.name.toLowerCase().includes(query)
+    || (product.sku || '').toLowerCase().includes(query)
+  );
 
   return (
     <div className="flex gap-6 h-full">
@@ -74,6 +81,17 @@ export default function InventoryPage() {
           </div>
         </div>
 
+        <div className="mb-4">
+          <input
+            type="search"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder="Search by product name or SKU..."
+            aria-label="Search inventory by product name or SKU"
+            className="w-full max-w-sm border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
+          />
+        </div>
+
         <div className="bg-white rounded-xl shadow overflow-hidden">
           <table className="w-full text-sm">
             <thead className="bg-gray-50 text-gray-600">
@@ -87,7 +105,7 @@ export default function InventoryPage() {
               </tr>
             </thead>
             <tbody className="divide-y">
-              {products.map(p => {
+              {filteredProducts.map(p => {
                 const isLow = p.stock <= p.minStock;
                 return (
                   <tr key={p._id} className={`hover:bg-gray-50 ${selected?._id === p._id ? 'bg-blue-50' : ''}`}>
@@ -111,7 +129,13 @@ export default function InventoryPage() {
                   </tr>
                 );
               })}
-              {products.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-gray-400">No products</td></tr>}
+              {filteredProducts.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="px-4 py-8 text-center text-gray-400">
+                    {products.length === 0 ? 'No products' : 'No products match your search'}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

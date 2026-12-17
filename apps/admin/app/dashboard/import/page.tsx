@@ -5,6 +5,14 @@ import * as XLSX from 'xlsx';
 import API from '../../../lib/api';
 const token = () => localStorage.getItem('token') || '';
 
+const IMPORT_HEADERS = [
+  'SKU', 'Product Name', 'Barcode', 'Category', 'Sub Category', 'Brand',
+  'MRP', 'Selling Price', 'Cost Price', 'GST', 'Stock', 'Min Stock',
+  'Short Description', 'Description', 'Weight', 'Warranty', 'Return Policy',
+  'Tags', 'Images', 'Status', 'Featured', 'New Arrival', 'Best Seller',
+  'Trending', 'Meta Title', 'Meta Description',
+];
+
 export default function ImportPage() {
   // ─── Media Upload State ───
   const mediaRef = useRef<HTMLInputElement>(null);
@@ -17,6 +25,8 @@ export default function ImportPage() {
   const [csvFileName, setCsvFileName] = useState('');
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState('');
+  const [exportingProducts, setExportingProducts] = useState(false);
+  const [exportError, setExportError] = useState('');
   const [parsedRows, setParsedRows] = useState<any[]>([]);
   const [existingSkus, setExistingSkus] = useState<string[]>([]);
   const [conflictAction, setConflictAction] = useState<'pending' | 'skip' | 'override' | null>(null);
@@ -178,13 +188,6 @@ export default function ImportPage() {
   }
 
   function downloadTemplate() {
-    const headers = [
-      'SKU', 'Product Name', 'Barcode', 'Category', 'Sub Category', 'Brand',
-      'MRP', 'Selling Price', 'Cost Price', 'GST', 'Stock', 'Min Stock',
-      'Short Description', 'Description', 'Weight', 'Warranty', 'Return Policy',
-      'Tags', 'Images', 'Status', 'Featured', 'New Arrival', 'Best Seller',
-      'Trending', 'Meta Title', 'Meta Description',
-    ];
     const sample = [
       'SKU001', 'Sample Product', '1234567890', 'Electronics', 'Mobile Accessories', 'Samsung',
       '999', '799', '500', '18', '50', '5',
@@ -192,12 +195,42 @@ export default function ImportPage() {
       'tag1,tag2,tag3', '3827.jpg|3828.jpg', 'active', 'true', 'false', 'true',
       'false', 'Sample Product - Buy Online', 'Best price for sample product',
     ];
-    const csv = [headers.join(','), sample.map(v => `"${v}"`).join(',')].join('\n');
+    const csv = [IMPORT_HEADERS.join(','), sample.map(v => `"${v}"`).join(',')].join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url; a.download = 'product_import_template.csv'; a.click();
     URL.revokeObjectURL(url);
+  }
+
+  async function exportAllProducts() {
+    setExportingProducts(true);
+    setExportError('');
+    try {
+      const response = await fetch(`${API}/import/products/export`, {
+        headers: { Authorization: `Bearer ${token()}` },
+      });
+      if (!response.ok) throw new Error('Failed to export products');
+      const products = await response.json();
+      if (!Array.isArray(products) || products.length === 0) {
+        setExportError('There are no products to export.');
+        return;
+      }
+
+      const worksheet = XLSX.utils.json_to_sheet(products, { header: IMPORT_HEADERS });
+      const csv = XLSX.utils.sheet_to_csv(worksheet);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'products_bulk_export.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : 'Failed to export products');
+    } finally {
+      setExportingProducts(false);
+    }
   }
 
   function downloadErrorReports() {
@@ -321,7 +354,7 @@ export default function ImportPage() {
           <div className="w-8 h-8 bg-blue-100 text-blue-600 rounded-lg flex items-center justify-center font-bold text-sm">2</div>
           <div>
             <h2 className="font-bold text-gray-900">Import Products (CSV / Excel)</h2>
-            <p className="text-xs text-gray-500">Use pipe-separated filenames in the Images column</p>
+            <p className="text-xs text-gray-500">Export existing products, edit the CSV, then import to update by SKU</p>
           </div>
         </div>
 
@@ -331,7 +364,7 @@ export default function ImportPage() {
             <p className="font-mono text-[11px] bg-blue-100 p-2 rounded overflow-x-auto">
               SKU, Product Name, Barcode, Category, Sub Category, Brand, MRP, Selling Price, Cost Price, GST, Stock, Min Stock, Short Description, Description, Weight, Warranty, Return Policy, Tags, Images, Status, Featured, New Arrival, Best Seller, Trending, Meta Title, Meta Description
             </p>
-            <p>• <strong>Images:</strong> pipe-separated filenames: <code className="bg-blue-100 px-1 rounded">3827.jpg|3828.jpg</code></p>
+            <p>• <strong>Images:</strong> pipe-separated URLs or uploaded filenames. Exported URLs map back to their existing images.</p>
             <p>• <strong>Category/Brand:</strong> auto-created if not found</p>
           </div>
 
@@ -359,27 +392,38 @@ export default function ImportPage() {
 
           {importError && <p className="text-red-500 text-sm bg-red-50 p-3 rounded-lg">{importError}</p>}
           
-          <button
-            type="button"
-            onClick={downloadTemplate}
-            className="w-full border border-gray-200 px-4 py-3 rounded-lg text-sm hover:bg-gray-50 font-medium text-gray-700"
-          >
-            ⬇ Download Template
-          </button>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={downloadTemplate}
+              className="w-full border border-gray-200 px-4 py-3 rounded-lg text-sm hover:bg-gray-50 font-medium text-gray-700"
+            >
+              ⬇ Download Template
+            </button>
+            <button
+              type="button"
+              onClick={exportAllProducts}
+              disabled={exportingProducts || importing}
+              className="w-full border border-blue-200 bg-blue-50 px-4 py-3 rounded-lg text-sm hover:bg-blue-100 font-medium text-blue-700 disabled:opacity-50"
+            >
+              {exportingProducts ? 'Exporting Products...' : '⬇ Export All Products CSV'}
+            </button>
+          </div>
+          {exportError && <p className="text-red-500 text-sm bg-red-50 p-3 rounded-lg">{exportError}</p>}
 
           {/* Conflict Resolution UI */}
           {conflictAction === 'pending' && (
             <div className="bg-amber-50 border border-amber-200 rounded-lg p-5 space-y-4">
               <div>
                 <p className="font-bold text-amber-800 text-lg">⚠️ Found {existingSkus.length} existing products</p>
-                <p className="text-sm text-amber-700 mt-1">Some SKUs in your file already exist in the database. How would you like to handle them?</p>
+                <p className="text-sm text-amber-700 mt-1">Existing products are matched by SKU. Choose whether to keep them unchanged or update them from this file.</p>
               </div>
               <div className="flex gap-3">
                 <button onClick={() => startImportLoop(parsedRows, existingSkus, 'skip')} className="flex-1 bg-white border border-amber-300 text-amber-800 py-2.5 rounded-lg font-semibold hover:bg-amber-100 transition-colors text-sm shadow-sm">
                   Skip All
                 </button>
                 <button onClick={() => startImportLoop(parsedRows, existingSkus, 'override')} className="flex-1 bg-amber-600 text-white py-2.5 rounded-lg font-semibold hover:bg-amber-700 transition-colors text-sm shadow-sm">
-                  Override All
+                  Update Existing Products
                 </button>
               </div>
             </div>

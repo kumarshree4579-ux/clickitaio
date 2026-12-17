@@ -8,6 +8,10 @@
  * ### POST /import/products  [super_admin | inventory_staff]
  * Bulk Excel import. Accepts a `.xlsx` file (max 16 MB) via `multipart/form-data`.
  *
+ * ### GET /import/products/export  [super_admin | inventory_staff]
+ * Exports every product using the same columns as the import template. Images
+ * are returned as pipe-separated URLs so exported rows can be re-imported.
+ *
  * **Column mapping** (case-insensitive, first match wins):
  * | Field          | Accepted column names                          |
  * |----------------|------------------------------------------------|
@@ -103,6 +107,69 @@ async function resolveImages(imagesStr: string): Promise<{ resolved: { url: stri
   return { resolved, pending };
 }
 
+function preserveExistingImages(
+  images: { url: string }[],
+  existingImages: { url: string; public_id?: string; alt?: string }[] = []
+) {
+  return images.map(image => {
+    const existing = existingImages.find(candidate => candidate.url === image.url);
+    return existing
+      ? { url: existing.url, public_id: existing.public_id, alt: existing.alt }
+      : image;
+  });
+}
+
+function populatedName(value: unknown): string {
+  if (value && typeof value === 'object' && 'name' in value && typeof value.name === 'string') {
+    return value.name;
+  }
+  return '';
+}
+
+router.get('/products/export', requireAuth, requireRole('super_admin', 'inventory_staff'), async (_req: AuthedRequest, res: Response) => {
+  try {
+    const products = await Product.find({})
+      .select('sku name barcode category subCategory brand mrp sellingPrice costPrice gst stock minStock shortDescription description weight warranty returnPolicy tags images status isFeatured isNewArrival isBestSeller isTrending metaTitle metaDescription')
+      .populate('category', 'name')
+      .populate('subCategory', 'name')
+      .populate('brand', 'name')
+      .sort({ sku: 1 })
+      .lean();
+
+    return res.json(products.map(product => ({
+      SKU: product.sku,
+      'Product Name': product.name,
+      Barcode: product.barcode || '',
+      Category: populatedName(product.category),
+      'Sub Category': populatedName(product.subCategory),
+      Brand: populatedName(product.brand),
+      MRP: product.mrp,
+      'Selling Price': product.sellingPrice,
+      'Cost Price': product.costPrice ?? '',
+      GST: product.gst ?? 0,
+      Stock: product.stock ?? 0,
+      'Min Stock': product.minStock ?? 0,
+      'Short Description': product.shortDescription || '',
+      Description: product.description || '',
+      Weight: product.weight || '',
+      Warranty: product.warranty || '',
+      'Return Policy': product.returnPolicy || '',
+      Tags: (product.tags || []).join(','),
+      Images: (product.images || []).map(image => image.url).filter(Boolean).join('|'),
+      Status: product.status,
+      Featured: product.isFeatured,
+      'New Arrival': product.isNewArrival,
+      'Best Seller': product.isBestSeller,
+      Trending: product.isTrending,
+      'Meta Title': product.metaTitle || '',
+      'Meta Description': product.metaDescription || '',
+    })));
+  } catch (error) {
+    console.error('Failed to export products for bulk import:', error);
+    return res.status(500).json({ error: 'Failed to export products' });
+  }
+});
+
 router.post('/products', requireAuth, requireRole('super_admin', 'inventory_staff'), upload.single('file'), async (req: AuthedRequest, res: Response) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
 
@@ -181,6 +248,8 @@ router.post('/products', requireAuth, requireRole('super_admin', 'inventory_staf
     }
 
     try {
+      const existing = await Product.findOne({ sku });
+      const importImages = preserveExistingImages(images, existing?.images);
       const productData: any = {
         name, mrp, sellingPrice, stock, gst, minStock, weight, tags, status,
         ...(costPrice !== undefined && { costPrice }),
@@ -199,11 +268,10 @@ router.post('/products', requireAuth, requireRole('super_admin', 'inventory_staf
         ...(categoryId && { category: categoryId }),
         ...(subCategoryId && { subCategory: subCategoryId }),
         ...(brandId && { brand: brandId }),
-        ...(images.length && { images }),
+        ...(importImages.length && { images: importImages }),
       };
       Object.keys(productData).forEach(k => productData[k] === undefined && delete productData[k]);
 
-      const existing = await Product.findOne({ sku });
       if (existing) {
         await Product.findByIdAndUpdate(existing._id, productData);
         results.push({ row: i, status: 'updated', sku });
@@ -260,6 +328,7 @@ router.post('/single', requireAuth, requireRole('super_admin', 'inventory_staff'
     } catch {}
 
     const imgRes = await resolveImages(rowData.images || '');
+    const importImages = preserveExistingImages(imgRes.resolved, existing?.images);
     const mrp = parseFloat(rowData.mrp) || 0;
 
     const productData: any = {
@@ -287,7 +356,7 @@ router.post('/single', requireAuth, requireRole('super_admin', 'inventory_staff'
       ...(categoryId && { category: categoryId }),
       ...(subCategoryId && { subCategory: subCategoryId }),
       ...(brandId && { brand: brandId }),
-      ...(imgRes.resolved.length && { images: imgRes.resolved }),
+      ...(importImages.length && { images: importImages }),
     };
     Object.keys(productData).forEach(k => productData[k] === undefined && delete productData[k]);
 
