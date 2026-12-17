@@ -257,7 +257,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         setPendingOrders(prev => [...prev, order]);
         void playNotificationSound(audioCtxRef, soundGainRef, alertSettingsRef.current.sound, alertSettingsRef.current.duration);
         if (typeof navigator !== 'undefined' && navigator.vibrate) {
-          navigator.vibrate([200, 100, 200]);
+          navigator.vibrate([600, 250, 600, 250, 600]);
         }
       } catch(err) {}
     });
@@ -294,44 +294,44 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       {/* New Order Accept Modal */}
       {currentOrder && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[200] flex items-stretch justify-center p-0 sm:items-center sm:p-4">
           {/* Backdrop */}
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
           
           {/* Modal */}
-          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 fade-in duration-200">
+          <div className="relative flex min-h-dvh w-full max-w-md flex-col overflow-y-auto bg-gradient-to-b from-emerald-950 via-emerald-900 to-slate-950 shadow-2xl animate-in zoom-in-95 fade-in duration-200 sm:min-h-0 sm:rounded-2xl">
             
             {/* Timer bar */}
-            <div className="h-1.5 bg-gray-100">
+            <div className="h-1.5 shrink-0 bg-white/10">
               <div 
-                className="h-full bg-gradient-to-r from-emerald-500 to-emerald-400 transition-all duration-1000 ease-linear rounded-r-full"
+                className="h-full bg-emerald-300 transition-all duration-1000 ease-linear rounded-r-full"
                 style={{ width: `${(countdown / alertSettings.duration) * 100}%` }}
               />
             </div>
 
             {/* Header */}
-            <div className="bg-emerald-50 px-5 py-4 flex items-center justify-between border-b border-emerald-100">
+            <div className="bg-emerald-950/50 px-6 pt-10 pb-6 flex items-center justify-between text-white sm:pt-8">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-emerald-500 rounded-full flex items-center justify-center animate-pulse">
-                  <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                <div className="w-12 h-12 bg-white/10 border border-white/15 rounded-full flex items-center justify-center animate-pulse">
+                  <svg className="w-6 h-6 text-emerald-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.7} d="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 002.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106a1.125 1.125 0 00-1.173.417l-.97 1.293a1.125 1.125 0 01-1.204.41 12.035 12.035 0 01-7.224-7.224 1.125 1.125 0 01.41-1.204l1.293-.97c.363-.272.536-.731.417-1.173L6.918 3.057a1.125 1.125 0 00-1.091-.852H4.5A2.25 2.25 0 002.25 4.455V6.75z" />
                   </svg>
                 </div>
                 <div>
-                  <h3 className="font-bold text-gray-900 text-lg">New Order!</h3>
-                  <p className="text-xs text-gray-500">#{currentOrder.orderNumber}</p>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-200">Incoming order</p>
+                  <h3 className="mt-1 font-bold text-white text-xl">#{currentOrder.orderNumber}</h3>
                 </div>
               </div>
               <div className="flex flex-col items-center">
-                <div className="w-12 h-12 rounded-full border-4 border-emerald-500 flex items-center justify-center">
-                  <span className="text-lg font-black text-emerald-600">{countdown}</span>
+                <div className="w-12 h-12 rounded-full border-2 border-emerald-200/60 bg-white/10 flex items-center justify-center">
+                  <span className="text-lg font-black text-white">{countdown}</span>
                 </div>
-                <span className="text-[9px] text-gray-400 mt-0.5">auto-accept</span>
+                <span className="text-[9px] text-white/60 mt-1">auto-accept</span>
               </div>
             </div>
 
             {/* Order details */}
-            <div className="px-5 py-4 space-y-3">
+            <div className="mx-4 my-5 rounded-2xl bg-white px-5 py-4 shadow-xl space-y-3">
               {/* Customer */}
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -372,31 +372,31 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </div>
 
             {/* Actions */}
-            <div className="px-5 pb-5 flex gap-3">
+            <div className="mt-auto px-5 pb-8 pt-2 flex flex-col-reverse gap-3 sm:flex-row sm:pb-5">
               <button
                 onClick={handleDismiss}
-                className="flex-1 py-3 rounded-xl border border-gray-200 text-gray-600 font-semibold text-sm hover:bg-gray-50 transition-colors"
+                className="min-h-12 flex-1 py-3 rounded-xl border border-white/20 text-white/80 font-semibold text-sm hover:bg-white/10 transition-colors"
               >
-                Dismiss
+                Dismiss alert
               </button>
               <button
                 onClick={handleAccept}
                 disabled={accepting}
-                className="flex-[2] py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition-colors disabled:opacity-50 flex items-center justify-center gap-2 shadow-lg shadow-emerald-200"
+                className="min-h-14 flex-[2] py-3 rounded-xl bg-emerald-300 hover:bg-emerald-200 text-emerald-950 font-bold text-base transition-colors disabled:opacity-50 flex items-center justify-center gap-2 shadow-lg shadow-black/20"
               >
                 {accepting ? (
                   <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg>
                 ) : (
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
                 )}
-                {accepting ? 'Accepting...' : 'Accept Order'}
+                {accepting ? 'Accepting order...' : 'Accept order'}
               </button>
             </div>
 
             {/* Queue indicator */}
             {pendingOrders.length > 1 && (
-              <div className="px-5 pb-3 -mt-2">
-                <p className="text-[11px] text-center text-gray-400">+{pendingOrders.length - 1} more order(s) waiting</p>
+              <div className="px-5 pb-4 -mt-2">
+                <p className="text-xs text-center text-white/55">{pendingOrders.length - 1} more order{pendingOrders.length === 2 ? '' : 's'} waiting</p>
               </div>
             )}
           </div>

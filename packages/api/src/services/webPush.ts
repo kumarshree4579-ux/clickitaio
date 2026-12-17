@@ -38,7 +38,7 @@ export async function sendNewOrderWebPush(order: { _id: unknown; orderNumber: st
     url: '/dashboard/orders',
     tag: `new-order-${String(order._id)}`,
     silent,
-    vibrate: silent ? [] : [250, 100, 250, 100, 250],
+    vibrate: silent ? [] : [600, 250, 600, 250, 600],
   });
 
   await Promise.all(subscriptions.map(async subscription => {

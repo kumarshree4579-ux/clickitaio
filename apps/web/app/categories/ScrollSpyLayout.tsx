@@ -1,67 +1,55 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import Link from 'next/link';
 import API from '../../lib/api';
 import ProductCard from '../../components/ProductCard';
 
-function CategorySpySection({ category, onVisible }: { category: any, onVisible: (id: string) => void }) {
+function CategoryProductsSection({ category }: { category: any }) {
   const [products, setProducts] = useState<any[]>(() => {
     if (typeof window !== 'undefined') {
       const cached = sessionStorage.getItem(`cat-spy-${category._id}`);
       if (cached) {
-        try { return JSON.parse(cached); } catch(e) {}
+        try { return JSON.parse(cached); } catch {}
       }
     }
     return [];
   });
-  const [loading, setLoading] = useState(false);
   const [hasFetched, setHasFetched] = useState(() => {
     if (typeof window !== 'undefined' && sessionStorage.getItem(`cat-spy-${category._id}`)) return true;
     return false;
   });
+  const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
     if (products.length > 0) {
       sessionStorage.setItem(`cat-spy-${category._id}`, JSON.stringify(products));
     }
   }, [products, category._id]);
-  const sectionRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting) {
-          onVisible(category._id);
-          if (!hasFetched && !loading) fetchProducts();
-        }
-      },
-      { rootMargin: '-10% 0px -50% 0px' } // triggers when section is near top of viewport
-    );
+    if (hasFetched) return;
 
-    if (sectionRef.current) observer.observe(sectionRef.current);
-    return () => observer.disconnect();
-  }, [hasFetched, loading, category._id, onVisible]);
-
-  const fetchProducts = async () => {
-    setLoading(true);
-    try {
-      // Fetch more products for this dedicated category view
-      const res = await fetch(`${API}/products?limit=24&status=active&category=${category._id}`);
-      if (res.ok) {
+    let cancelled = false;
+    const fetchProducts = async () => {
+      try {
+        const res = await fetch(`${API}/products?limit=24&status=active&category=${category._id}`);
+        if (!res.ok) throw new Error('Failed to fetch category products');
         const data = await res.json();
-        setProducts(data.items || []);
+        if (!cancelled) setProducts(data.items || []);
+      } catch (error) {
+        console.error(error);
+        if (!cancelled) setHasError(true);
+      } finally {
+        if (!cancelled) setHasFetched(true);
       }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setHasFetched(true);
-      setLoading(false);
-    }
-  };
+    };
+
+    fetchProducts();
+    return () => { cancelled = true; };
+  }, [category._id, hasFetched]);
 
   return (
-    <section ref={sectionRef} id={`category-${category._id}`} className="pt-2 pb-10">
+    <section className="pt-2 pb-10">
       <h2 className="text-lg font-bold text-gray-800 mb-4 sticky top-0 bg-gray-50/90 backdrop-blur py-2 z-10 border-b border-gray-100">
         {category.name}
       </h2>
@@ -71,6 +59,19 @@ function CategorySpySection({ category, onVisible }: { category: any, onVisible:
           {[1, 2, 3, 4, 5, 6].map((n) => (
             <div key={n} className="bg-slate-100 animate-pulse rounded-xl h-56 w-full"></div>
           ))}
+        </div>
+      ) : hasError ? (
+        <div className="text-center py-10 bg-white rounded-2xl border border-gray-100">
+          <p className="text-gray-500 font-medium text-xs">Could not load products for this category.</p>
+          <button
+            onClick={() => {
+              setHasError(false);
+              setHasFetched(false);
+            }}
+            className="mt-3 px-4 py-2 rounded-lg bg-primary-light text-primary-dark text-sm font-semibold"
+          >
+            Try again
+          </button>
         </div>
       ) : products.length > 0 ? (
         <div className="grid grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-3">
@@ -91,38 +92,11 @@ function CategorySpySection({ category, onVisible }: { category: any, onVisible:
 export default function ScrollSpyLayout({ categories }: { categories: any[] }) {
   const [activeId, setActiveId] = useState<string>(categories[0]?._id || '');
   const rightPaneRef = useRef<HTMLDivElement>(null);
-  
-  useEffect(() => {
-    const pane = rightPaneRef.current;
-    if (!pane) return;
+  const activeCategory = categories.find((category) => category._id === activeId);
 
-    // Restore scroll position
-    const savedScroll = sessionStorage.getItem('cat-spy-scroll');
-    if (savedScroll) {
-      setTimeout(() => {
-        if (rightPaneRef.current) rightPaneRef.current.scrollTop = parseInt(savedScroll, 10);
-      }, 50);
-    }
-
-    let timeout: any;
-    const handleScroll = () => {
-      if (timeout) clearTimeout(timeout);
-      timeout = setTimeout(() => {
-        sessionStorage.setItem('cat-spy-scroll', pane.scrollTop.toString());
-      }, 100);
-    };
-
-    pane.addEventListener('scroll', handleScroll, { passive: true });
-    return () => pane.removeEventListener('scroll', handleScroll);
-  }, []);
-  
-  const scrollToCategory = (id: string) => {
+  const selectCategory = (id: string) => {
     setActiveId(id);
-    const el = document.getElementById(`category-${id}`);
-    if (el && rightPaneRef.current) {
-      const topOffset = el.offsetTop - rightPaneRef.current.offsetTop;
-      rightPaneRef.current.scrollTo({ top: topOffset, behavior: 'smooth' });
-    }
+    rightPaneRef.current?.scrollTo({ top: 0 });
   };
 
   return (
@@ -136,7 +110,7 @@ export default function ScrollSpyLayout({ categories }: { categories: any[] }) {
             return (
               <button
                 key={cat._id}
-                onClick={() => scrollToCategory(cat._id)}
+                onClick={() => selectCategory(cat._id)}
                 className={`w-full flex flex-col items-center justify-center p-2 sm:px-5 sm:py-4 text-xs sm:text-sm font-medium border-l-[3px] sm:border-l-4 transition-colors ${isActive
                   ? 'border-[var(--color-primary)] bg-primary-light/50 text-[var(--color-primary)]'
                   : 'border-transparent text-gray-600 hover:bg-gray-50'
@@ -162,14 +136,7 @@ export default function ScrollSpyLayout({ categories }: { categories: any[] }) {
         className="flex-1 w-[calc(100%-6rem)] sm:w-3/4 lg:w-4/5 overflow-y-auto h-[calc(100vh-62px)] sm:h-[calc(100vh-65px)] scroll-smooth relative"
       >
         <div className="p-2 sm:p-6 pb-20 sm:pb-6 relative">
-          {categories.map((cat) => (
-            <CategorySpySection 
-              key={cat._id} 
-              category={cat} 
-              onVisible={(id) => setActiveId(id)} 
-            />
-          ))}
-          <div className="h-[50vh]"></div> {/* Spacer so the last category can scroll to top */}
+          {activeCategory && <CategoryProductsSection key={activeId} category={activeCategory} />}
         </div>
       </div>
 

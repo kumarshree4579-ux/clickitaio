@@ -14,7 +14,7 @@ self.addEventListener('push', event => {
     renotify: false,
     requireInteraction: true,
     silent: Boolean(payload.silent),
-    vibrate: payload.vibrate || [250, 100, 250, 100, 250],
+    vibrate: payload.vibrate || [600, 250, 600, 250, 600],
     data: { url: payload.url || '/dashboard/orders' },
   };
 
