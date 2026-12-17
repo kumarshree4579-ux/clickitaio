@@ -21,6 +21,7 @@ interface IncomingOrder {
 }
 
 type SoundType = 'beep' | 'chime' | 'bell' | 'urgent' | 'none';
+const RINGTONE_ENABLED_KEY = 'admin-ringtone-enabled';
 
 async function playNotificationSound(
   ctxRef: React.MutableRefObject<AudioContext | null>,
@@ -160,6 +161,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     alertSettingsRef.current = alertSettings;
   }, [alertSettings]);
 
+  useEffect(() => {
+    setRingtoneEnabled(localStorage.getItem(RINGTONE_ENABLED_KEY) === 'true');
+  }, []);
+
   useEffect(() => () => {
     stopSound(audioCtxRef, soundGainRef);
     if (audioCtxRef.current) {
@@ -176,6 +181,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     }
     const enabled = await playNotificationSound(audioCtxRef, soundGainRef, sound, 2);
     if (enabled) {
+      localStorage.setItem(RINGTONE_ENABLED_KEY, 'true');
       setRingtoneEnabled(true);
       setRingtoneError('');
     } else {
