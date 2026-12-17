@@ -89,8 +89,8 @@ export default function Header() {
   }
 
   const pathname = usePathname();
-  // MobileTopbar only renders on / and /products, adding ~36px tabs row
-  const hasTopbarTabs = pathname === '/' || pathname === '/products';
+  const hasTopbarTabs = pathname === '/'
+    || ['/products', '/categories'].some(route => pathname === route || pathname.startsWith(`${route}/`));
 
   function logout() {
     localStorage.removeItem('token');

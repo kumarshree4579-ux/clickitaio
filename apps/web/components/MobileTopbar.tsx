@@ -28,7 +28,9 @@ export default function MobileTopbar() {
   const [tabs, setTabs] = useState<TopbarTab[]>([]);
 
   useEffect(() => {
-    if (pathname !== '/' && pathname !== '/products') return;
+    const shouldShowTabs = pathname === '/'
+      || ['/products', '/categories'].some(route => pathname === route || pathname.startsWith(`${route}/`));
+    if (!shouldShowTabs) return;
     let active = true;
     let latestRequest = 0;
     const loadTabs = async () => {
@@ -59,8 +61,9 @@ export default function MobileTopbar() {
     };
   }, [pathname]);
 
-  // Show on homepage and products page only
-  if (pathname !== '/' && pathname !== '/products') return null;
+  const shouldShowTabs = pathname === '/'
+    || ['/products', '/categories'].some(route => pathname === route || pathname.startsWith(`${route}/`));
+  if (!shouldShowTabs) return null;
 
   const currentCat = searchParams?.get('category') || '';
   const currentCategories = currentCat.split(',').filter(Boolean).sort();

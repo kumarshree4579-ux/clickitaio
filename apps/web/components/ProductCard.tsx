@@ -79,7 +79,7 @@ export default function ProductCard({ product, compact = false }: Props) {
 
       {/* Image Container */}
       <div 
-        className={`relative w-full bg-gray-50 overflow-hidden shrink-0 ${compact ? 'h-[140px] sm:h-[180px]' : ''}`} 
+        className={`relative w-full bg-gray-50 overflow-hidden shrink-0 ${compact ? 'h-[100px] sm:h-[180px]' : ''}`}
         style={compact ? {} : { paddingBottom: '100%' }}
       >
         <div className="absolute inset-0 p-2 sm:p-4 flex items-center justify-center">
