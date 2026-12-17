@@ -11,6 +11,7 @@ async function getData(sp: any) {
     ? sp.selected
     : null;
   if (sp.q) params.set('q', sp.q);
+  if (sp.searchEventId) params.set('searchEventId', sp.searchEventId);
   if (sp.category) params.set('category', sp.category);
   if (sp.brand) params.set('brand', sp.brand);
   if (sp.newArrival) params.set('newArrival', sp.newArrival);
@@ -33,12 +34,13 @@ async function getData(sp: any) {
     return {
       products: data.items || [],
       total: data.total || 0,
+      suggestion: data.suggestion || null,
       categories,
       brands,
       selectedProduct: selectedProduct?.status === 'active' ? selectedProduct : null,
     };
   } catch {
-    return { products: [], total: 0, categories: [], brands: [], selectedProduct: null };
+    return { products: [], total: 0, suggestion: null, categories: [], brands: [], selectedProduct: null };
   }
 }
 
@@ -46,7 +48,7 @@ import ReloadButton from '../../components/ReloadButton';
 
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<any> }) {
   const sp = await searchParams;
-  const { products, total, categories, brands, selectedProduct } = await getData(sp);
+  const { products, total, suggestion, categories, brands, selectedProduct } = await getData(sp);
   const page = parseInt(sp.page || '1');
   const topCats = (categories as any[]).filter(c => !c.parent);
 
@@ -90,6 +92,15 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           activeFilters={activeFilters}
         >
           {/* Product grid — server rendered */}
+          {suggestion && sorted.length === 0 && (
+            <div className="mb-4 rounded-2xl border border-primary/20 bg-primary-light px-4 py-3 text-sm text-gray-700">
+              No exact matches. Did you mean{' '}
+              <Link href={`/products?q=${encodeURIComponent(suggestion)}`} className="font-semibold text-primary-dark underline">
+                {suggestion}
+              </Link>
+              ?
+            </div>
+          )}
           {sorted.length > 0 ? (
             <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2 sm:gap-4">
               {sorted.map((p: any) => <ProductCard key={p._id} product={p} />)}

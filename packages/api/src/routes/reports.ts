@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { Order } from '../models/order';
 import { Product } from '../models/product';
 import { User } from '../models/user';
+import { SearchEvent } from '../models/searchEvent';
 import { requireAuth, requireRole } from '../middleware/auth';
 
 const router = Router();
@@ -90,6 +91,70 @@ router.get('/low-stock-products', requireAuth, requireRole('super_admin', 'order
   }).sort({ stock: 1 }).limit(limit).select('name stock minStock image sku');
 
   return res.json(data);
+});
+
+// GET /reports/searches?days=30&limit=50
+router.get('/searches', requireAuth, requireRole('super_admin'), async (req, res: Response) => {
+  const requestedDays = Number.parseInt(String(req.query.days || '30'), 10);
+  const days = [7, 14, 30, 90].includes(requestedDays) ? requestedDays : 30;
+  const requestedLimit = Number.parseInt(String(req.query.limit || '50'), 10);
+  const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 100) : 50;
+  const from = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
+  try {
+    const [report] = await SearchEvent.aggregate([
+      { $match: { createdAt: { $gte: from } } },
+      {
+        $facet: {
+          trends: [
+            {
+              $group: {
+                _id: '$normalizedQuery',
+                query: { $first: '$query' },
+                searches: { $sum: 1 },
+                noResultSearches: { $sum: { $cond: [{ $eq: ['$resultCount', 0] }, 1, 0] } },
+                lastSearched: { $max: '$createdAt' },
+              },
+            },
+            { $sort: { searches: -1, query: 1 } },
+            { $limit: limit },
+          ],
+          noResults: [
+            { $match: { resultCount: 0 } },
+            {
+              $group: {
+                _id: '$normalizedQuery',
+                query: { $first: '$query' },
+                searches: { $sum: 1 },
+                lastSearched: { $max: '$createdAt' },
+              },
+            },
+            { $sort: { searches: -1, query: 1 } },
+            { $limit: limit },
+          ],
+          totals: [
+            {
+              $group: {
+                _id: null,
+                searches: { $sum: 1 },
+                noResultSearches: { $sum: { $cond: [{ $eq: ['$resultCount', 0] }, 1, 0] } },
+              },
+            },
+          ],
+        },
+      },
+    ]);
+
+    return res.json({
+      searches: report?.totals[0]?.searches || 0,
+      noResultSearches: report?.totals[0]?.noResultSearches || 0,
+      trends: report?.trends || [],
+      noResults: report?.noResults || [],
+    });
+  } catch (error) {
+    console.error('Failed to load search analytics report:', error);
+    return res.status(500).json({ error: 'Failed to load search analytics report' });
+  }
 });
 
 export default router;

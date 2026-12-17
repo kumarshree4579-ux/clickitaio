@@ -82,7 +82,10 @@ export default function Header({ topbarTabs }: { topbarTabs: TopbarTab[] }) {
 
   function openSearchResults(selectedProductId?: string) {
     const params = new URLSearchParams();
-    if (search.trim()) params.set('q', search.trim());
+    if (search.trim()) {
+      params.set('q', search.trim());
+      params.set('searchEventId', crypto.randomUUID());
+    }
     if (selectedProductId) params.set('selected', selectedProductId);
     router.push(`/products?${params.toString()}`);
     setShowSuggest(false);

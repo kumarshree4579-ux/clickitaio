@@ -19,6 +19,9 @@ export function useRecentlyViewed() {
 // Drop this into any product page to record the view
 export default function ProductTracker({ productId }: { productId: string }) {
   const { addId } = useRecentlyViewed();
-  useEffect(() => { addId(productId); }, [productId]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    addId(productId);
+  }, [productId]);
   return null;
 }

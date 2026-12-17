@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react';
 import { useLocation } from '../lib/LocationContext';
 import { useRouter } from 'next/navigation';
 import FadeImage from './FadeImage';
+import WishlistButton from './WishlistButton';
 
 interface Props {
   product: {
@@ -74,34 +75,38 @@ export default function ProductCard({ product, compact = false }: Props) {
   const reviewsCount = product.reviewsCount;
 
   return (
-    <Link href={`/products/${product._id}`}
-      className="group bg-white rounded-xl sm:rounded-2xl overflow-hidden border border-gray-100 hover:border-green-200 hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200 flex flex-col">
+    <div className="group bg-white rounded-xl sm:rounded-2xl overflow-hidden border border-gray-100 hover:border-primary-light hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200 flex flex-col">
 
       {/* Image Container */}
-      <div 
-        className={`relative w-full bg-gray-50 overflow-hidden shrink-0 ${compact ? 'h-[100px] sm:h-[180px]' : ''}`}
-        style={compact ? {} : { paddingBottom: '100%' }}
-      >
-        <div className="absolute inset-0 p-2 sm:p-4 flex items-center justify-center">
-          <FadeImage
-            src={img?.url || ''}
-            alt={img?.alt || product.name}
-            className="w-full h-full object-contain object-center group-hover:scale-105 transition-transform duration-500"
-          />
+      <div className="relative">
+        <Link href={`/products/${product._id}`} scroll aria-label={product.name} className="block">
+          <div
+            className={`relative w-full bg-gray-50 overflow-hidden shrink-0 ${compact ? 'h-[100px] sm:h-[180px]' : ''}`}
+            style={compact ? {} : { paddingBottom: '100%' }}
+          >
+            <div className="absolute inset-0 p-2 sm:p-4 flex items-center justify-center">
+              <FadeImage
+                src={img?.url || ''}
+                alt={img?.alt || product.name}
+                className="w-full h-full object-contain object-center group-hover:scale-105 transition-transform duration-500"
+              />
 
-          {/* Out of stock overlay */}
-          {outOfStock && (
-            <div className="absolute inset-0 bg-white/60 flex items-center justify-center">
-              <span className="bg-white text-gray-500 text-[10px] sm:text-xs font-semibold px-2 py-0.5 sm:px-3 sm:py-1 rounded-full border border-gray-200 shadow-sm">Out of Stock</span>
+              {outOfStock && (
+                <div className="absolute inset-0 bg-white/60 flex items-center justify-center">
+                  <span className="bg-white text-gray-500 text-[10px] sm:text-xs font-semibold px-2 py-0.5 sm:px-3 sm:py-1 rounded-full border border-gray-200 shadow-sm">Out of Stock</span>
+                </div>
+              )}
+
+              <div className="absolute top-2 left-2 flex flex-col gap-1">
+                {discount > 0 && <span className="bg-rose-500 text-white text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-sm shadow-sm">{discount}% OFF</span>}
+                {product.isNewArrival && <span className="bg-emerald-500 text-white text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-sm shadow-sm">NEW</span>}
+                {product.isBestSeller && <span className="bg-amber-500 text-white text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-sm shadow-sm">🔥 HOT</span>}
+              </div>
             </div>
-          )}
-
-          {/* Badges */}
-          <div className="absolute top-2 left-2 flex flex-col gap-1">
-            {discount > 0 && <span className="bg-rose-500 text-white text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-sm shadow-sm">{discount}% OFF</span>}
-            {product.isNewArrival && <span className="bg-emerald-500 text-white text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-sm shadow-sm">NEW</span>}
-            {product.isBestSeller && <span className="bg-amber-500 text-white text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 rounded-sm shadow-sm">🔥 HOT</span>}
           </div>
+        </Link>
+        <div className="absolute top-2 right-2 z-10">
+          <WishlistButton productId={product._id} compact />
         </div>
       </div>
 
@@ -125,7 +130,9 @@ export default function ProductCard({ product, compact = false }: Props) {
           )}
         </div>
 
-        <p className={`font-medium text-gray-800 line-clamp-2 leading-tight flex-1 ${compact ? 'text-[11px] sm:text-xs' : 'text-xs sm:text-sm'}`}>{product.name}</p>
+        <Link href={`/products/${product._id}`} scroll className={`font-medium text-gray-800 line-clamp-2 leading-tight flex-1 hover:text-primary-dark ${compact ? 'text-[11px] sm:text-xs' : 'text-xs sm:text-sm'}`}>
+          {product.name}
+        </Link>
 
         <div className="mt-1 flex items-baseline gap-1 flex-wrap">
           <span className={`${compact ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'} font-bold text-gray-900`}>₹{fmt(product.sellingPrice)}</span>
@@ -157,6 +164,6 @@ export default function ProductCard({ product, compact = false }: Props) {
           </button>
         )}
       </div>
-    </Link>
+    </div>
   );
 }

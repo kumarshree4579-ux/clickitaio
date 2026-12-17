@@ -2,14 +2,16 @@ import { Router, Request, Response } from 'express';
 import { Types } from 'mongoose';
 import { Category } from '../models/category';
 import { Product } from '../models/product';
+import { SearchEvent } from '../models/searchEvent';
 import { requireAuth, requireRole, AuthedRequest } from '../middleware/auth';
 import { validate, ProductSchema } from '../utils/validation';
+import { findTypoSuggestion, getSearchSignatures, getTrackableSearchQuery, normalizeSearchText } from '../utils/productSearch';
 
 const router = Router();
 
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const { page = '1', limit = '20', q, category, subCategory, brand, status = 'active', featured, newArrival, bestSeller, missingImages } = req.query as any;
+    const { page = '1', limit = '20', q, category, subCategory, brand, status = 'active', featured, newArrival, bestSeller, missingImages, searchEventId } = req.query as any;
     const skip = (parseInt(page) - 1) * parseInt(limit);
     const filter: any = { status };
     if (q) filter.$text = { $search: q };
@@ -53,7 +55,49 @@ router.get('/', async (req: Request, res: Response) => {
       Product.find(filter).populate('category', 'name slug').populate('subCategory', 'name slug').populate('brand', 'name').skip(skip).limit(parseInt(limit)).sort({ createdAt: -1 }),
       Product.countDocuments(filter),
     ]);
-    return res.json({ items, total, page: parseInt(page), limit: parseInt(limit) });
+
+    let suggestion: string | null = null;
+    if (q && total === 0) {
+      const signatures = getSearchSignatures(String(q));
+      if (signatures.length) {
+        const candidates = await Product.find({
+          status: 'active',
+          searchSignatures: { $in: signatures },
+        }).select('name tags +searchTokens').limit(250).lean();
+        suggestion = findTypoSuggestion(
+          String(q),
+          candidates.flatMap(product => product.searchTokens || [])
+        );
+      }
+    }
+
+    const trackableQuery = typeof q === 'string' ? getTrackableSearchQuery(q) : null;
+    if (
+      trackableQuery
+      && typeof searchEventId === 'string'
+      && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(searchEventId)
+    ) {
+      try {
+        await SearchEvent.updateOne(
+          { eventId: searchEventId },
+          {
+            $setOnInsert: {
+              eventId: searchEventId,
+              query: trackableQuery,
+              normalizedQuery: normalizeSearchText(trackableQuery),
+              resultCount: total,
+            },
+          },
+          { upsert: true }
+        );
+      } catch (error) {
+        if ((error as { code?: number }).code !== 11000) {
+          console.error('Failed to record submitted search analytics:', error);
+        }
+      }
+    }
+
+    return res.json({ items, total, page: parseInt(page), limit: parseInt(limit), suggestion });
   } catch (err) {
     return res.status(500).json({ error: 'Server error' });
   }

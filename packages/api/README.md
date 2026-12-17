@@ -18,6 +18,8 @@ Notes:
 
 Clickit CMS content:
 - From `packages/api`, set `MONGO_URI` to the intended database, then run `npm run migrate:cms-pages` to create the Clickit policy pages and update only pages that still contain the original generic seed text. Pages already edited in the CMS are preserved.
+- Before enabling typo-tolerant product search, run `npm run migrate:product-search-index` from `packages/api` to build the indexed search tokens for existing products. New and edited products maintain these fields automatically.
+- Submitted storefront searches are retained for 90 days without customer or IP identifiers. Search terms that look like an email address or contain 10 or more digits are excluded from analytics.
 - Do not use `npm run seed` for this update; the full seed command resets store data.
 
 Admin background order alerts:

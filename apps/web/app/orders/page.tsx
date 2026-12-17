@@ -3,153 +3,178 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { apiFetch } from '../../lib/apiFetch';
-import { motion } from 'framer-motion';
 
-const STATUS_COLOR: Record<string, string> = {
-  pending: 'bg-yellow-100 text-yellow-700 border-yellow-200',
-  confirmed: 'bg-blue-100 text-blue-700 border-blue-200',
-  packed: 'bg-primary-light text-primary-dark border-indigo-200',
-  shipped: 'bg-purple-100 text-purple-700 border-purple-200',
-  out_for_delivery: 'bg-orange-100 text-orange-700 border-orange-200',
-  delivered: 'bg-emerald-100 text-emerald-700 border-emerald-200',
-  cancelled: 'bg-red-100 text-red-700 border-red-200',
+interface OrderItem {
+  name: string;
+  image?: string;
+  qty: number;
+}
+
+interface CustomerOrder {
+  _id: string;
+  orderNumber: string;
+  createdAt: string;
+  status: string;
+  total: number;
+  items: OrderItem[];
+}
+
+const STATUS_STYLE: Record<string, string> = {
+  pending: 'bg-amber-50 text-amber-700 border-amber-200',
+  received: 'bg-primary-light text-primary-dark border-primary-light',
+  confirmed: 'bg-primary-light text-primary-dark border-primary-light',
+  accepted: 'bg-primary-light text-primary-dark border-primary-light',
+  processing: 'bg-blue-50 text-blue-700 border-blue-200',
+  packing: 'bg-blue-50 text-blue-700 border-blue-200',
+  packed: 'bg-blue-50 text-blue-700 border-blue-200',
+  assigned_delivery: 'bg-violet-50 text-violet-700 border-violet-200',
+  shipped: 'bg-violet-50 text-violet-700 border-violet-200',
+  out_for_delivery: 'bg-orange-50 text-orange-700 border-orange-200',
+  delivered: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  completed: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  cancelled: 'bg-red-50 text-red-700 border-red-200',
   returned: 'bg-gray-100 text-gray-700 border-gray-200',
   refunded: 'bg-gray-100 text-gray-700 border-gray-200',
 };
 
-const STATUS_ICONS: Record<string, string> = {
-  pending: '⏳',
-  confirmed: '👍',
-  packed: '📦',
-  shipped: '🚚',
-  out_for_delivery: '🛵',
-  delivered: '✅',
-  cancelled: '❌',
-  returned: '🔄',
-  refunded: '💸',
+const STATUS_LABEL: Record<string, string> = {
+  pending: 'Payment pending',
+  received: 'Order received',
+  assigned_delivery: 'Assigned for delivery',
+  out_for_delivery: 'Out for delivery',
 };
 
 export default function OrdersPage() {
   const router = useRouter();
-  const [orders, setOrders] = useState<any[]>([]);
+  const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    if (!token) { router.push('/login'); return; }
+    let active = true;
+    if (!localStorage.getItem('token')) {
+      router.push('/login');
+      return () => { active = false; };
+    }
+
     apiFetch('/orders')
-      .then(r => r.json()).then(d => setOrders(d.items || [])).finally(() => setLoading(false));
-  }, []);
+      .then(async response => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || "We couldn't load your orders.");
+        if (active) setOrders(Array.isArray(data.items) ? data.items : []);
+      })
+      .catch(err => {
+        if (active) setError(err instanceof Error ? err.message : "We couldn't load your orders.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => { active = false; };
+  }, [retry, router]);
 
   return (
     <div className="min-h-screen bg-gray-50 pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-12">
+      <header className="sticky top-0 z-40 border-b border-gray-100 bg-white shadow-sm">
+        <div className="mx-auto flex h-14 max-w-2xl items-center gap-3 px-4 sm:px-6">
+          <Link href="/account" aria-label="Back to account" className="flex h-9 w-9 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100">
+            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M15 19l-7-7 7-7" />
+            </svg>
+          </Link>
+          <div className="min-w-0 flex-1">
+            <h1 className="text-[17px] font-bold tracking-tight text-gray-900">My Orders</h1>
+          </div>
+          {!loading && !error && (
+            <span className="rounded-full bg-primary-light px-3 py-1 text-xs font-semibold text-primary-dark">
+              {orders.length} {orders.length === 1 ? 'order' : 'orders'}
+            </span>
+          )}
+        </div>
+      </header>
 
-      {/* Sticky Header */}
-      <div className="sticky top-0 z-40 bg-white border-b border-gray-100 h-14 px-4 sm:px-6 flex items-center gap-6 shadow-sm">
+      <main className="mx-auto max-w-2xl space-y-4 px-3 py-4 sm:px-4 sm:py-6">
+        <p className="px-1 text-sm text-gray-500">View your purchases and track each order’s progress.</p>
 
-        {/* <div className="sticky top-0 z-40 bg-primary text-white px-4 sm:px-6 py-4 flex items-center gap-3 shadow-sm"> */}
-        <h1 className="text-[18px] font-bold tracking-tight">My Orders</h1>
-        {!loading && orders.length > 0 && (
-          <span className="text-indigo-200 text-[14px] font-medium">{orders.length} order{orders.length !== 1 ? 's' : ''}</span>
-        )}
-      </div>
-
-      <main className="max-w-3xl mx-auto px-3 sm:px-4 pt-4 sm:pt-6">
         {loading ? (
-          <div className="space-y-4">
-            {[1, 2, 3].map(i => (
-              <div key={i} className="bg-white rounded-2xl p-5 shadow-sm animate-pulse flex flex-col gap-4">
-                <div className="h-6 bg-gray-200 rounded w-1/3"></div>
-                <div className="flex gap-3">
-                  <div className="w-16 h-16 bg-gray-200 rounded-xl"></div>
-                  <div className="flex-1 space-y-2 py-1">
-                    <div className="h-4 bg-gray-200 rounded w-3/4"></div>
-                    <div className="h-4 bg-gray-200 rounded w-1/2"></div>
-                  </div>
-                </div>
+          <div className="space-y-3" aria-label="Loading orders">
+            {[1, 2, 3].map(index => (
+              <div key={index} className="animate-pulse rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+                <div className="mb-4 h-4 w-1/3 rounded bg-gray-200" />
+                <div className="h-12 rounded bg-gray-100" />
               </div>
             ))}
           </div>
+        ) : error ? (
+          <div role="alert" className="rounded-2xl border border-red-100 bg-white p-6 text-center shadow-sm">
+            <p className="text-sm font-medium text-red-700">{error}</p>
+            <button
+              onClick={() => { setError(''); setLoading(true); setRetry(value => value + 1); }}
+              className="mt-4 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-dark"
+            >
+              Try again
+            </button>
+          </div>
         ) : orders.length === 0 ? (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="bg-white rounded-2xl shadow-sm p-12 text-center"
-          >
-            <div className="w-24 h-24 bg-primary-light rounded-full flex items-center justify-center text-4xl mx-auto mb-6">
-              🛍️
+          <div className="rounded-2xl border border-gray-100 bg-white px-5 py-12 text-center shadow-sm">
+            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary-light text-primary">
+              <svg className="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.3 2.3c-.6.6-.2 1.7.7 1.7H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+              </svg>
             </div>
-            <h2 className="text-xl font-bold text-gray-800 mb-2">No orders yet</h2>
-            <p className="text-gray-500 mb-8">Looks like you haven't made your first purchase yet.</p>
-            <Link href="/products" className="inline-block bg-primary text-white px-8 py-3 rounded-xl font-bold hover:bg-primary-dark transition-colors shadow-lg shadow-indigo-200">
-              Start Shopping
+            <h2 className="text-lg font-bold text-gray-900">No orders yet</h2>
+            <p className="mt-1 text-sm text-gray-500">Your orders will appear here after checkout.</p>
+            <Link href="/products" className="mt-5 inline-flex rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-dark">
+              Browse products
             </Link>
-          </motion.div>
+          </div>
         ) : (
-          <div className="space-y-3 sm:space-y-5">
-            {orders.map((order: any, idx: number) => (
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: idx * 0.1 }}
-                key={order._id}
-                className="bg-white rounded-2xl shadow-sm hover:shadow-md transition-all border border-gray-100 overflow-hidden group"
-              >
-                {/* Order Header */}
-                <div className="flex items-center justify-between p-3.5 sm:p-5 border-b border-gray-50 bg-gray-50/50">
-                  <div className="flex items-center gap-2.5 sm:gap-3">
-                    <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-primary-light flex items-center justify-center text-primary text-[15px] sm:text-base">
-                      {STATUS_ICONS[order.status] || '📦'}
-                    </div>
-                    <div>
-                      <p className="text-[13px] sm:text-sm text-gray-800 font-semibold">Order #{order.orderNumber}</p>
-                      <p className="text-[11px] sm:text-xs text-gray-400">{new Date(order.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
-                    </div>
+          <div className="space-y-3">
+            {orders.map(order => (
+              <article key={order._id} className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-4 py-3 sm:px-5">
+                  <div>
+                    <p className="text-sm font-bold text-gray-900">Order #{order.orderNumber}</p>
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      {new Date(order.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                    </p>
                   </div>
-                  <span className={`px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold border ${STATUS_COLOR[order.status] || 'bg-gray-100 text-gray-600 border-gray-200'} capitalize`}>
-                    {order.status.replace(/_/g, ' ')}
+                  <span className={`rounded-full border px-3 py-1 text-xs font-semibold capitalize ${STATUS_STYLE[order.status] || 'border-gray-200 bg-gray-50 text-gray-700'}`}>
+                    {STATUS_LABEL[order.status] || order.status.replace(/_/g, ' ')}
                   </span>
                 </div>
 
-                {/* Order Items */}
-                <div className="p-3 sm:p-5">
-                  <div className="flex gap-2 sm:gap-3 mb-3 sm:mb-4 overflow-x-auto pb-1 sm:pb-2 scrollbar-hide">
-                    {order.items.map((item: any, i: number) => (
-                      <div key={i} className="flex flex-col items-center gap-0.5 sm:gap-1 min-w-[56px] sm:min-w-[70px]">
-                        <div className="w-12 h-12 sm:w-16 sm:h-16 bg-gray-50 rounded-xl overflow-hidden border border-gray-100 relative group-hover:border-primary-light transition-colors">
-                          {item.image ? (
-                            <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-base sm:text-xl text-gray-300">📦</div>
-                          )}
-                          {item.qty > 1 && (
-                            <div className="absolute -top-1 -right-1 bg-gray-800 text-white text-[9px] sm:text-[10px] w-4 h-4 sm:w-5 sm:h-5 flex items-center justify-center rounded-full font-bold border-2 border-white shadow-sm">
-                              {item.qty}
-                            </div>
-                          )}
-                        </div>
-                        <span className="text-[11px] sm:text-[11px] text-gray-500 font-medium truncate w-14 sm:w-16 text-center">{item.name}</span>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Order Footer & Actions */}
-                  <div className="flex items-center justify-between pt-3 sm:pt-4 border-t border-gray-100">
-                    <div>
-                      <p className="text-[11px] sm:text-xs text-gray-500 uppercase tracking-wider font-semibold">Total</p>
-                      <p className="font-extrabold text-gray-900 text-[17px] sm:text-lg">₹{order.total?.toLocaleString('en-IN')}</p>
+                <div className="flex items-center justify-between gap-4 px-4 py-4 sm:px-5">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-gray-100 bg-gray-50">
+                      {order.items?.[0]?.image
+                        ? <img src={order.items[0].image} alt="" className="h-full w-full object-contain p-1" />
+                        : <span className="text-xl text-gray-300">📦</span>}
                     </div>
-
-                    <Link
-                      href={`/orders/${order._id}`}
-                      className="bg-gray-900 text-white px-4 sm:px-6 py-2.5 rounded-xl text-[13px] sm:text-sm font-bold hover:bg-primary transition-colors shadow-sm flex items-center gap-1.5 sm:gap-2"
-                    >
-                      <span>Track Order</span>
-                      <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"></path></svg>
-                    </Link>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-gray-800">{order.items?.[0]?.name || 'Order items'}</p>
+                      <p className="mt-0.5 text-xs text-gray-500">
+                        {order.items?.length || 0} item{order.items?.length === 1 ? '' : 's'}
+                        {order.items?.[0]?.qty > 1 ? ` · Qty ${order.items[0].qty}` : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">Total</p>
+                    <p className="font-bold text-gray-900">₹{order.total?.toLocaleString('en-IN')}</p>
                   </div>
                 </div>
-              </motion.div>
+
+                <div className="border-t border-gray-100 px-4 py-3 sm:px-5">
+                  <Link href={`/orders/${order._id}`} className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary-dark hover:text-primary">
+                    Track order
+                    <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                    </svg>
+                  </Link>
+                </div>
+              </article>
             ))}
           </div>
         )}

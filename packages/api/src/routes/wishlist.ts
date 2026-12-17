@@ -11,6 +11,11 @@ router.get('/', requireAuth, async (req: AuthedRequest, res: Response) => {
   return res.json(items);
 });
 
+router.get('/ids', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const items = await Wishlist.find({ customer: req.user!.sub }).select('product').lean();
+  return res.json(items.map(item => item.product.toString()));
+});
+
 router.post('/:productId', requireAuth, async (req: AuthedRequest, res: Response) => {
   try {
     const item = await Wishlist.create({ customer: req.user!.sub, product: req.params.productId });

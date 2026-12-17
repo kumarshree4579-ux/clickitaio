@@ -50,6 +50,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
   return (
     <>
       <main className="bg-gray-50 min-h-screen pb-24 md:pb-8">
+        <ProductTracker productId={product._id} />
 
         {/* ── Breadcrumb ── */}
         <div className="hidden md:block max-w-6xl mx-auto px-6 pt-5">
@@ -225,7 +226,6 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
               <InfiniteCategoryFeed currentCategoryId={product.category._id} parentId={product.category.parent} />
             )}
 
-            <ProductTracker productId={product._id} />
           </div>
         </div>
 

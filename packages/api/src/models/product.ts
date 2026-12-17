@@ -1,4 +1,5 @@
 import { Schema, model, Document, Types } from 'mongoose';
+import { buildProductSearchIndex } from '../utils/productSearch';
 
 export interface IProductVariant {
   sku: string;
@@ -39,6 +40,8 @@ export interface IProduct extends Document {
   warranty?: string;
   returnPolicy?: string;
   pendingImages?: string[];
+  searchTokens: string[];
+  searchSignatures: string[];
 }
 
 const ProductSchema = new Schema<IProduct>({
@@ -78,8 +81,47 @@ const ProductSchema = new Schema<IProduct>({
   warranty: { type: String },
   returnPolicy: { type: String },
   pendingImages: [{ type: String }],
+  searchTokens: { type: [String], default: [], select: false },
+  searchSignatures: { type: [String], default: [], select: false },
 }, { timestamps: true });
 
 ProductSchema.index({ name: 'text', description: 'text', tags: 'text' });
+ProductSchema.index({ status: 1, searchSignatures: 1 });
+
+ProductSchema.pre('save', function () {
+  this.set(buildProductSearchIndex(this));
+});
+
+ProductSchema.pre('insertMany', function (next, documents: IProduct[]) {
+  documents.forEach(document => {
+    Object.assign(document, buildProductSearchIndex(document));
+  });
+  next();
+});
+
+ProductSchema.pre('findOneAndUpdate', async function () {
+  const update = this.getUpdate() as Record<string, unknown> | null;
+  if (!update) return;
+
+  const fields = (update.$set && typeof update.$set === 'object'
+    ? update.$set
+    : update) as Record<string, unknown>;
+  if (!('name' in fields) && !('tags' in fields)) return;
+
+  const existing = await this.model.findOne(this.getQuery()).select('name tags').lean();
+  if (!existing || Array.isArray(existing)) return;
+
+  const index = buildProductSearchIndex({
+    name: typeof fields.name === 'string' ? fields.name : existing.name,
+    tags: Array.isArray(fields.tags) ? fields.tags as string[] : existing.tags,
+  });
+  const existingSet = update.$set && typeof update.$set === 'object'
+    ? update.$set as Record<string, unknown>
+    : fields;
+  this.setUpdate({
+    ...(update.$set && typeof update.$set === 'object' ? update : { $set: fields }),
+    $set: { ...existingSet, ...index },
+  });
+});
 
 export const Product = model<IProduct>('Product', ProductSchema);
