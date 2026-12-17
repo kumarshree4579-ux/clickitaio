@@ -208,13 +208,13 @@ export default function TabsPage() {
       <div className="flex items-center justify-between mb-8 py-4 border-b border-gray-200">
         <div>
           <h1 className="text-2xl font-bold text-gray-800">Storefront Tabs</h1>
-          <p className="text-sm text-gray-500 mt-0.5">Manage the scrollable top navigation tabs shown on the user app</p>
+          <p className="text-sm text-gray-500 mt-0.5">Manage category shortcuts shown in the storefront's mobile navigation.</p>
         </div>
       </div>
 
       <Card 
         title="Mobile Topbar Tabs" 
-        desc="Choose one or more categories for each storefront shortcut. Selecting a main category includes its subcategories."
+        desc="Choose categories for each shortcut. Main categories include their subcategories. Enable a tab and save changes to show it to customers."
         extra={
           <button onClick={() => updateSettings(current => ({
             ...current,
@@ -280,9 +280,13 @@ export default function TabsPage() {
               </div>
               
               <div className="flex flex-row sm:flex-col justify-end gap-2 shrink-0 sm:w-28 pt-5 sm:pt-0">
-                <button onClick={() => updateTab(i, tab => ({ ...tab, isActive: !tab.isActive }))}
+                <button
+                  type="button"
+                  aria-pressed={t.isActive}
+                  aria-label={`${t.isActive ? 'Disable' : 'Enable'} ${t.label || 'tab'}`}
+                  onClick={() => updateTab(i, tab => ({ ...tab, isActive: !tab.isActive }))}
                   className={`flex-1 sm:flex-none text-xs px-3 py-2 rounded-lg font-bold transition-colors shadow-sm ${t.isActive ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : 'bg-gray-200 text-gray-500 hover:bg-gray-300'}`}>
-                  {t.isActive ? 'Active' : 'Disabled'}
+                  {t.isActive ? 'Disable' : 'Enable'}
                 </button>
                 <button onClick={() => updateSettings(current => ({
                   ...current,
