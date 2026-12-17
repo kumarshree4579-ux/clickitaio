@@ -55,6 +55,7 @@ app.use(express.json({ limit: '2mb' }));
 
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 app.use('/auth', authRoutes);
+app.use('/api/auth', authRoutes);
 app.use('/uploads', uploadsRoutes);
 app.use('/products', productsRoutes);
 app.use('/categories', categoriesRoutes);

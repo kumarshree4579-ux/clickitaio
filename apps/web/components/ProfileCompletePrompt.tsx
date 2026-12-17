@@ -6,6 +6,7 @@ export default function ProfileCompletePrompt() {
   const [mounted, setMounted] = useState(false);
   const [show, setShow] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
   const nameRef = useRef<HTMLInputElement>(null);
   const mobileRef = useRef<HTMLInputElement>(null);
@@ -29,22 +30,34 @@ export default function ProfileCompletePrompt() {
   }, []);
 
   async function handleSave() {
+    setError('');
+    const name = nameRef.current?.value.trim();
+    const mobile = mobileRef.current?.value.trim().replace(/[\s()-]/g, '');
+    if (nameRef.current && !name) {
+      setError('Please enter your name.');
+      return;
+    }
+    if (mobileRef.current && !mobile) {
+      setError('Please enter your mobile number.');
+      return;
+    }
+
     setSaving(true);
     try {
-      const name = nameRef.current?.value || '';
-      const mobile = mobileRef.current?.value || '';
       const res = await apiFetch('/auth/me', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name.trim() || undefined, mobile: mobile.trim() || undefined }),
+        body: JSON.stringify({ name, mobile }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        localStorage.setItem('user', JSON.stringify(data));
-      }
-    } catch { }
-    setSaving(false);
-    setShow(false);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Failed to update profile (${res.status}).`);
+      localStorage.setItem('user', JSON.stringify(data));
+      setShow(false);
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Failed to update profile.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   function handleSkip(e?: React.MouseEvent) {
@@ -96,6 +109,7 @@ export default function ProfileCompletePrompt() {
 
         {/* Form */}
         <div className="px-5 py-4 space-y-3">
+          {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
           {needsName && (
             <div>
               <label className="text-xs font-medium text-gray-600 mb-1 block">Your Name</label>

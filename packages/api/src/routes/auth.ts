@@ -6,7 +6,7 @@ import { User } from '../models/user';
 import { Session } from '../models/session';
 import { sendOtpEmail } from '../utils/mailer';
 import { signAccessToken, signRefreshToken, verifyRefreshToken } from '../utils/jwt';
-import { validate, LoginSchema, OtpRequestSchema, OtpVerifySchema } from '../utils/validation';
+import { validate, LoginSchema, OtpRequestSchema, OtpVerifySchema, ProfileUpdateSchema } from '../utils/validation';
 import { requireAuth, requireRole, AuthedRequest } from '../middleware/auth';
 
 const router = Router();
@@ -137,18 +137,26 @@ router.get('/me', requireAuth, async (req: AuthedRequest, res: Response) => {
 });
 
 // PUT /auth/me — update current user profile
-router.put('/me', requireAuth, async (req: AuthedRequest, res: Response) => {
+router.put('/me', requireAuth, validate(ProfileUpdateSchema), async (req: AuthedRequest, res: Response) => {
   try {
     const { name, mobile } = req.body;
+    if (mobile) {
+      const existingUser = await User.findOne({ mobile, _id: { $ne: req.user!.sub } }).select('_id').lean();
+      if (existingUser) return res.status(409).json({ error: 'This mobile number is already linked to another account.' });
+    }
     const user = await User.findByIdAndUpdate(req.user!.sub, {
       $set: {
         ...(name !== undefined && { name }),
         ...(mobile !== undefined && { mobile }),
       }
-    }, { new: true }).select('name email mobile role isActive');
+    }, { new: true, runValidators: true }).select('name email mobile role isActive');
     if (!user || !user.isActive) return res.status(401).json({ error: 'Unauthorized' });
     return res.json({ id: user._id, name: user.name, email: user.email, mobile: user.mobile, role: user.role });
-  } catch {
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 11000) {
+      return res.status(409).json({ error: 'This mobile number is already linked to another account.' });
+    }
+    console.error('Failed to update current user profile:', error);
     return res.status(500).json({ error: 'Update failed' });
   }
 });

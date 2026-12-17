@@ -23,6 +23,13 @@ export const OtpVerifySchema = z.object({
   message: 'Either email or mobile is required',
 });
 
+export const ProfileUpdateSchema = z.object({
+  name: z.string().trim().min(1).max(100).optional(),
+  mobile: z.string().trim().transform(value => value.replace(/[\s()-]/g, '')).pipe(z.string().regex(/^\+?\d{10,15}$/)).optional(),
+}).refine(data => data.name !== undefined || data.mobile !== undefined, {
+  message: 'At least one profile field is required',
+});
+
 export const ProductSchema = z.object({
   name: z.string().min(2).max(200),
   sku: z.string().min(1).max(50),
