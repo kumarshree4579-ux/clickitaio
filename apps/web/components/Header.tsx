@@ -97,6 +97,7 @@ export default function Header({ topbarTabs }: { topbarTabs: TopbarTab[] }) {
   }
 
   const pathname = usePathname();
+  const isCategoryRoute = pathname === '/categories' || pathname.startsWith('/categories/');
   const hasTopbarTabs = pathname === '/'
     || ['/products', '/categories'].some(route => pathname === route || pathname.startsWith(`${route}/`));
 
@@ -300,7 +301,7 @@ export default function Header({ topbarTabs }: { topbarTabs: TopbarTab[] }) {
           ═══════════════════════════════════════════ */}
 
       {/* Part 1 — Logo + Location (scrolls away) */}
-      <div className="sm:hidden bg-white border-b border-gray-100 pt-safe">
+      <div className={`${isCategoryRoute ? 'hidden' : 'sm:hidden'} bg-white border-b border-gray-100 pt-safe`}>
         <div className="flex items-center justify-between h-[60px] px-4">
           <Link href="/" className="flex items-center shrink-0">
             <span className="text-[19px] font-extrabold tracking-tight">
