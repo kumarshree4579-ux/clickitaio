@@ -73,8 +73,8 @@ export default function MobileTopbar({ initialTabs }: { initialTabs: TopbarTab[]
   return (
     <>
       {/* ── Mobile: full-width scroll row ── */}
-      <div className="sm:hidden overflow-x-auto scrollbar-hide">
-        <div className="flex px-3 gap-0 items-center w-max">
+      <nav aria-label="Shop categories" className="sm:hidden border-y border-gray-100 bg-white">
+        <div className="flex min-w-full w-max items-center gap-2 overflow-x-auto px-3 py-2 scrollbar-hide">
           {activeTabs.map((tab, i) => {
             const tabCategories = [...getCategorySlugs(tab)].sort();
             const isActive = tabCategories.length === currentCategories.length
@@ -83,21 +83,18 @@ export default function MobileTopbar({ initialTabs }: { initialTabs: TopbarTab[]
               <Link
                 key={i}
                 href={getTabHref(tab)}
-                className={`relative px-3.5 py-2.5 text-[13px] font-bold whitespace-nowrap transition-all duration-200 ${
+                className={`inline-flex min-h-10 shrink-0 items-center rounded-full border px-4 text-sm font-semibold whitespace-nowrap transition-colors duration-200 active:scale-95 ${
                   isActive
-                    ? 'text-primary'
-                    : 'text-gray-400 hover:text-gray-700'
+                    ? 'border-primary bg-primary text-white shadow-sm'
+                    : 'border-primary/15 bg-primary-light/40 text-gray-700 hover:border-primary/40 hover:bg-primary-light'
                 }`}
               >
                 {tab.label}
-                {isActive && (
-                  <span className="absolute bottom-0 left-2 right-2 h-[2.5px] bg-primary rounded-full" />
-                )}
               </Link>
             );
           })}
         </div>
-      </div>
+      </nav>
 
       {/* ── Desktop: inline flex row within header ── */}
       <div className="hidden sm:flex items-center gap-1 shrink-0 overflow-x-auto scrollbar-hide max-w-[320px] lg:max-w-none">
