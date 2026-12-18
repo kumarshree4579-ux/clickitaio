@@ -350,16 +350,20 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       try {
         const order = JSON.parse(e.data);
         queueOrder(order);
-        try {
-          if ('Notification' in window && Notification.permission === 'granted') {
-            new Notification('New Order Received!', {
-              body: `Order #${order.orderNumber} — ₹${order.total?.toLocaleString('en-IN')}`,
-              tag: `new-order-${order._id}`,
-            });
-          }
-        } catch (error) {
+        void (async () => {
+          if (!('Notification' in window) || Notification.permission !== 'granted') return;
+          const registration = await navigator.serviceWorker.getRegistration('/');
+          const subscription = await registration?.pushManager.getSubscription();
+          if (subscription) return;
+
+          new Notification('New Order Received!', {
+            body: `Order #${order.orderNumber} — ₹${order.total?.toLocaleString('en-IN')}`,
+            tag: `new-order-${order._id}`,
+            silent: false,
+          });
+        })().catch(error => {
           console.error('Could not show the new-order notification:', error);
-        }
+        });
         window.dispatchEvent(new CustomEvent('admin:new_order', { detail: order }));
       } catch (error) {
         console.error('Could not process the new-order event:', error);
