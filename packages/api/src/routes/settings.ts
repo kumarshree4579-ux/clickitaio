@@ -48,7 +48,7 @@ router.get('/public', async (_req: Request, res: Response) => {
     topbarTabs: s.topbarTabs,
     appTheme: s.appTheme,
     orderAlertSound: (s as any).orderAlertSound || 'beep',
-    orderAlertDuration: (s as any).orderAlertDuration || 10,
+    orderAlertDuration: (s as any).orderAlertDuration || 30,
   });
 });
 

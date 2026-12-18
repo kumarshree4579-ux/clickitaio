@@ -44,7 +44,7 @@ export async function sendNewOrderPush(order: { _id: unknown; orderNumber: strin
     const payload = JSON.stringify({
       title: 'New order received',
       body: messageBody,
-      url: '/dashboard/orders',
+      url: `/dashboard/orders?newOrderId=${encodeURIComponent(String(order._id))}`,
       tag: `new-order-${String(order._id)}`,
       silent,
       vibrate: silent ? [] : [600, 250, 600, 250, 600],

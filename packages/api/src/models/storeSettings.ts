@@ -64,7 +64,7 @@ const StoreSettingsSchema = new Schema<IStoreSettings>({
     backgroundImage: String,
   }],
   orderAlertSound: { type: String, enum: ['beep', 'chime', 'bell', 'urgent', 'none'], default: 'beep' },
-  orderAlertDuration: { type: Number, default: 10 },
+  orderAlertDuration: { type: Number, default: 30 },
 }, { timestamps: true });
 
 export const StoreSettings = model<IStoreSettings>('StoreSettings', StoreSettingsSchema);

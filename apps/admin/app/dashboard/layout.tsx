@@ -12,6 +12,7 @@ const token = () => typeof window !== 'undefined' ? localStorage.getItem('token'
 interface IncomingOrder {
   _id: string;
   orderNumber: string;
+  status: string;
   total: number;
   items: { name: string; qty: number; price: number; image?: string }[];
   paymentMethod: string;
@@ -145,15 +146,16 @@ function stopSound(ctxRef: React.MutableRefObject<AudioContext | null>, gainRef:
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [pendingOrders, setPendingOrders] = useState<IncomingOrder[]>([]);
-  const [countdown, setCountdown] = useState(10);
+  const [countdown, setCountdown] = useState(30);
   const [accepting, setAccepting] = useState(false);
-  const [alertSettings, setAlertSettings] = useState<{ sound: SoundType; duration: number }>({ sound: 'beep', duration: 10 });
+  const [alertSettings, setAlertSettings] = useState<{ sound: SoundType; duration: number }>({ sound: 'beep', duration: 30 });
   const [ringtoneEnabled, setRingtoneEnabled] = useState(false);
   const [ringtoneError, setRingtoneError] = useState('');
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const soundGainRef = useRef<GainNode | null>(null);
   const alertSettingsRef = useRef(alertSettings);
+  const queuedOrderIdsRef = useRef(new Set<string>());
 
   const currentOrder = pendingOrders[0] || null;
 
@@ -161,8 +163,43 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     alertSettingsRef.current = alertSettings;
   }, [alertSettings]);
 
+  const queueOrder = useCallback((order: IncomingOrder, playAlert = true) => {
+    if (!order?._id || queuedOrderIdsRef.current.has(order._id)) return;
+    queuedOrderIdsRef.current.add(order._id);
+    setPendingOrders(prev => [...prev, order]);
+    if (playAlert) {
+      void playNotificationSound(audioCtxRef, soundGainRef, alertSettingsRef.current.sound, alertSettingsRef.current.duration);
+      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+        navigator.vibrate([600, 250, 600, 250, 600]);
+      }
+    }
+  }, []);
+
   useEffect(() => {
     setRingtoneEnabled(localStorage.getItem(RINGTONE_ENABLED_KEY) === 'true');
+  }, []);
+
+  useEffect(() => {
+    const unlockAudio = () => {
+      const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioContext) return;
+      if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+        audioCtxRef.current = new AudioContext();
+      }
+      void audioCtxRef.current.resume().then(() => {
+        localStorage.setItem(RINGTONE_ENABLED_KEY, 'true');
+        setRingtoneEnabled(true);
+      }).catch(error => {
+        console.error('Could not enable dashboard audio:', error);
+      });
+    };
+
+    window.addEventListener('pointerdown', unlockAudio, { once: true });
+    window.addEventListener('keydown', unlockAudio, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+    };
   }, []);
 
   useEffect(() => () => {
@@ -214,7 +251,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     // Remove from queue
     setPendingOrders(prev => prev.filter(o => o._id !== orderId));
     setAccepting(false);
-    setCountdown(alertSettings.duration);
+    setCountdown(alertSettingsRef.current.duration);
     // Refresh dashboard data
     window.dispatchEvent(new CustomEvent('admin:order_status_update', { detail: { _id: orderId, status: 'accepted' } }));
   }, []);
@@ -232,7 +269,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         if (prev <= 1) {
           // Auto-accept
           acceptOrder(currentOrder._id);
-          return alertSettings.duration;
+          return alertSettingsRef.current.duration;
         }
         return prev - 1;
       });
@@ -241,7 +278,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     return () => {
       if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
     };
-  }, [currentOrder?._id, acceptOrder]);
+  }, [currentOrder?._id, alertSettings.duration, acceptOrder]);
 
   // SSE connection
   useEffect(() => {
@@ -249,37 +286,87 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     if (!t) return;
 
     const es = new EventSource(`${API}/stream?token=${t}`);
-    
+    const targetOrderId = new URLSearchParams(window.location.search).get('newOrderId');
+
+    let firstPendingCheck = true;
+    const loadPendingOrders = async () => {
+      try {
+        const response = await apiFetch('/orders?limit=20&status=pending,received,confirmed');
+        if (!response.ok) throw new Error('Could not check for pending orders.');
+        const data = await response.json();
+        const orders: IncomingOrder[] = Array.isArray(data.items) ? data.items : [];
+        const recentlyCreatedAfter = Date.now() - alertSettingsRef.current.duration * 1000;
+        for (const order of orders) {
+          const createdAt = new Date(order.createdAt).getTime();
+          const isRecent = Number.isFinite(createdAt) && createdAt >= recentlyCreatedAfter;
+          if (firstPendingCheck && !isRecent && order._id !== targetOrderId) {
+            queuedOrderIdsRef.current.add(order._id);
+          } else {
+            queueOrder(order, !firstPendingCheck || isRecent);
+          }
+        }
+      } catch (error) {
+        console.error('Could not refresh pending order alerts:', error);
+      } finally {
+        firstPendingCheck = false;
+      }
+    };
+
+    void loadPendingOrders();
+    const pendingOrderPoll = window.setInterval(() => void loadPendingOrders(), 5000);
+
+    if (targetOrderId) {
+      void apiFetch(`/orders/${encodeURIComponent(targetOrderId)}`)
+        .then(async response => {
+          if (!response.ok) throw new Error('Could not load the order from this notification.');
+          const order: IncomingOrder = await response.json();
+          if (['pending', 'received', 'confirmed'].includes(order.status)) {
+            const createdAt = new Date(order.createdAt).getTime();
+            const isRecent = Number.isFinite(createdAt)
+              && createdAt >= Date.now() - alertSettingsRef.current.duration * 1000;
+            queueOrder(order, isRecent);
+          }
+        })
+        .catch(error => {
+          console.error('Could not open the order from its notification:', error);
+        });
+    }
+
     es.addEventListener('new_order', (e) => {
       try {
         const order = JSON.parse(e.data);
-        if ('Notification' in window && Notification.permission === 'granted') {
-          new Notification('New Order Received!', {
-            body: `Order #${order.orderNumber} — ₹${order.total?.toLocaleString('en-IN')}`,
-            tag: `new-order-${order._id}`,
-          });
+        queueOrder(order);
+        try {
+          if ('Notification' in window && Notification.permission === 'granted') {
+            new Notification('New Order Received!', {
+              body: `Order #${order.orderNumber} — ₹${order.total?.toLocaleString('en-IN')}`,
+              tag: `new-order-${order._id}`,
+            });
+          }
+        } catch (error) {
+          console.error('Could not show the new-order notification:', error);
         }
         window.dispatchEvent(new CustomEvent('admin:new_order', { detail: order }));
-        setPendingOrders(prev => [...prev, order]);
-        void playNotificationSound(audioCtxRef, soundGainRef, alertSettingsRef.current.sound, alertSettingsRef.current.duration);
-        if (typeof navigator !== 'undefined' && navigator.vibrate) {
-          navigator.vibrate([600, 250, 600, 250, 600]);
-        }
-      } catch {}
+      } catch (error) {
+        console.error('Could not process the new-order event:', error);
+      }
     });
 
     es.addEventListener('order_status_update', (e) => {
       try {
         const data = JSON.parse(e.data);
         window.dispatchEvent(new CustomEvent('admin:order_status_update', { detail: data }));
-      } catch {}
+      } catch (error) {
+        console.error('Could not process the order status event:', error);
+      }
     });
 
     return () => {
       es.close();
+      window.clearInterval(pendingOrderPoll);
       stopSound(audioCtxRef, soundGainRef);
     };
-  }, []);
+  }, [queueOrder]);
 
   function handleAccept() {
     if (currentOrder) acceptOrder(currentOrder._id);
@@ -287,7 +374,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   function handleDismiss() {
     stopSound(audioCtxRef, soundGainRef);
-    setPendingOrders(prev => prev.slice(1));
+    if (currentOrder) {
+      setPendingOrders(prev => prev.filter(order => order._id !== currentOrder._id));
+    }
     setCountdown(alertSettings.duration);
   }
 

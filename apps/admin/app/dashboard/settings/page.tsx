@@ -572,12 +572,12 @@ export default function SettingsPage() {
                       min="3"
                       max="30"
                       step="1"
-                      value={settings?.orderAlertDuration || 10}
+                      value={settings?.orderAlertDuration || 30}
                       onChange={e => setSettings((prev: any) => ({ ...prev, orderAlertDuration: parseInt(e.target.value) }))}
                       className="flex-1 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
                     />
                     <span className="text-sm font-bold text-gray-900 bg-gray-100 px-3 py-1.5 rounded-lg min-w-[48px] text-center">
-                      {settings?.orderAlertDuration || 10}s
+                      {settings?.orderAlertDuration || 30}s
                     </span>
                   </div>
                   <p className="text-xs text-gray-400 mt-1.5">How long the alert sound plays and auto-accept timer runs</p>
