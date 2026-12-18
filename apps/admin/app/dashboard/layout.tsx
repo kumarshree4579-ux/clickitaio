@@ -156,6 +156,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const soundGainRef = useRef<GainNode | null>(null);
   const alertSettingsRef = useRef(alertSettings);
   const queuedOrderIdsRef = useRef(new Set<string>());
+  const alertedOrderIdsRef = useRef(new Set<string>());
 
   const currentOrder = pendingOrders[0] || null;
 
@@ -164,10 +165,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [alertSettings]);
 
   const queueOrder = useCallback((order: IncomingOrder, playAlert = true) => {
-    if (!order?._id || queuedOrderIdsRef.current.has(order._id)) return;
-    queuedOrderIdsRef.current.add(order._id);
-    setPendingOrders(prev => [...prev, order]);
-    if (playAlert) {
+    if (!order?._id) return;
+    const isNewOrder = !queuedOrderIdsRef.current.has(order._id);
+    if (isNewOrder) {
+      queuedOrderIdsRef.current.add(order._id);
+      setPendingOrders(prev => [...prev, order]);
+    }
+
+    if (playAlert && !alertedOrderIdsRef.current.has(order._id)) {
+      alertedOrderIdsRef.current.add(order._id);
       void playNotificationSound(audioCtxRef, soundGainRef, alertSettingsRef.current.sound, alertSettingsRef.current.duration);
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
         navigator.vibrate([600, 250, 600, 250, 600]);
