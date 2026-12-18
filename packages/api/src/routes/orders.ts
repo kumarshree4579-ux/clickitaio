@@ -1,19 +1,26 @@
 import { Router, Response } from 'express';
+import { ClientSession, Types } from 'mongoose';
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
-import { Order } from '../models/order';
+import { IOrder, Order } from '../models/order';
 import { Product } from '../models/product';
 import { StockMovement } from '../models/stockMovement';
 import { Coupon } from '../models/coupon';
 import { Cart } from '../models/cart';
 import { requireAuth, requireRole, AuthedRequest } from '../middleware/auth';
 import { sendOrderStatusEmail } from '../utils/mailer';
-import { validate, OrderSchema } from '../utils/validation';
+import { validate, OrderEditSchema, OrderSchema } from '../utils/validation';
 import { StoreSettings } from '../models/storeSettings';
 import { sse } from '../services/sse';
 import { sendNewOrderPush } from '../services/webPush';
 
 const router = Router();
+
+class OrderEditError extends Error {
+  constructor(readonly statusCode: number, message: string) {
+    super(message);
+  }
+}
 
 function genOrderNumber() {
   return 'ORD' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
@@ -165,7 +172,11 @@ router.get('/', requireAuth, async (req: AuthedRequest, res: Response) => {
 });
 
 router.get('/:id', requireAuth, async (req: AuthedRequest, res: Response) => {
-  const order = await Order.findById(req.params.id).populate('customer', 'name email').populate('items.product', 'name slug');
+  const order = await Order.findById(req.params.id)
+    .populate('customer', 'name email')
+    .populate('items.product', 'name slug')
+    .populate('editHistory.editedBy', 'name email')
+    .populate('statusHistory.changedBy', 'name email');
   if (!order) return res.status(404).json({ error: "We couldn't find this order." });
   const customerId = (order.customer as any)?._id?.toString() ?? order.customer.toString();
   if (!['super_admin', 'order_manager'].includes(req.user!.role) && customerId !== req.user!.sub) {
@@ -174,13 +185,260 @@ router.get('/:id', requireAuth, async (req: AuthedRequest, res: Response) => {
   return res.json(order);
 });
 
+router.put('/:id', requireAuth, requireRole('super_admin', 'order_manager'), validate(OrderEditSchema), async (req: AuthedRequest, res: Response) => {
+  if (!Types.ObjectId.isValid(req.params.id)) return res.status(404).json({ error: 'Order not found.' });
+  let session: ClientSession | null = null;
+  try {
+    session = await Order.startSession();
+    const editInput = OrderEditSchema.parse(req.body);
+    const transactionResult: { order: IOrder | null } = { order: null };
+    await session.withTransaction(async () => {
+      const order = await Order.findById(req.params.id).session(session);
+      if (!order) throw new OrderEditError(404, 'Order not found.');
+      if (['cancelled', 'returned', 'refunded', 'abandoned'].includes(order.status)) {
+        throw new OrderEditError(409, 'This order can no longer be edited.');
+      }
+
+      const oldItemsByProduct = new Map<string, typeof order.items[number]>();
+      const oldQuantities = new Map<string, number>();
+      for (const item of order.items) {
+        const productId = String(item.product);
+        if (!oldItemsByProduct.has(productId)) oldItemsByProduct.set(productId, item);
+        oldQuantities.set(productId, (oldQuantities.get(productId) || 0) + item.qty);
+      }
+
+      const newItemsByProduct = new Map<string, { productId: string; qty: number }>(
+        editInput.items.map(item => [item.productId, item]),
+      );
+      const itemsChanged = JSON.stringify([...oldQuantities.entries()].sort())
+        !== JSON.stringify([...newItemsByProduct.entries()].map(([id, item]) => [id, item.qty]).sort());
+      if (itemsChanged && !['pending', 'received', 'confirmed', 'accepted', 'processing'].includes(order.status)) {
+        throw new OrderEditError(409, 'Order items can only be changed before packing begins.');
+      }
+
+      const newProductIds = editInput.items
+        .map(item => item.productId)
+        .filter((productId: string) => !oldItemsByProduct.has(productId));
+      const newProducts = await Product.find({ _id: { $in: newProductIds }, status: 'active' }).session(session);
+      const newProductsById = new Map(newProducts.map(product => [String(product._id), product]));
+      if (newProductsById.size !== new Set(newProductIds).size) {
+        throw new OrderEditError(400, 'One or more selected products are unavailable.');
+      }
+
+      const updatedItems = editInput.items.map(item => {
+        const previousItem = oldItemsByProduct.get(item.productId);
+        if (previousItem) {
+          return {
+            product: new Types.ObjectId(item.productId),
+            name: previousItem.name,
+            sku: previousItem.sku,
+            image: previousItem.image,
+            price: previousItem.price,
+            mrp: previousItem.mrp,
+            qty: item.qty,
+          };
+        }
+        const product = newProductsById.get(item.productId)!;
+        return {
+          product: product._id,
+          name: product.name,
+          sku: product.sku,
+          image: product.images?.[0]?.url,
+          price: product.sellingPrice,
+          mrp: product.mrp,
+          qty: item.qty,
+        };
+      });
+
+      const subtotal = itemsChanged
+        ? Math.round(updatedItems.reduce((sum, item) => sum + item.price * item.qty, 0) * 100) / 100
+        : order.subtotal;
+      const shippingCharge = itemsChanged ? (subtotal >= 500 ? 0 : 49) : order.shippingCharge;
+      let discount = order.discount;
+      if (itemsChanged) {
+        const coupon = order.couponCode
+          ? await Coupon.findOne({ code: order.couponCode }).session(session)
+          : null;
+        if (coupon) {
+          if (subtotal < coupon.minOrderAmount) {
+            discount = 0;
+          } else if (coupon.type === 'flat') {
+            discount = coupon.value;
+          } else if (coupon.type === 'percentage') {
+            discount = Math.round((subtotal * coupon.value) / 100);
+            if (coupon.maxDiscount) discount = Math.min(discount, coupon.maxDiscount);
+          } else {
+            discount = shippingCharge;
+          }
+        }
+        discount = Math.min(Math.max(0, discount || 0), subtotal + shippingCharge);
+      }
+      const total = itemsChanged
+        ? Math.round((subtotal + shippingCharge - discount) * 100) / 100
+        : order.total;
+      const totalChanged = Math.round(total * 100) !== Math.round(order.total * 100);
+      if (
+        totalChanged
+        && (order.paymentStatus === 'paid' || (order.paymentMethod === 'razorpay' && Boolean(order.razorpayOrderId)))
+      ) {
+        throw new OrderEditError(409, 'This order total cannot change after payment or payment checkout has started.');
+      }
+
+      const oldAddress = JSON.parse(JSON.stringify(order.address));
+      const address = {
+        ...editInput.address,
+        line2: editInput.address.line2?.trim() || undefined,
+      };
+      const addressChanged = JSON.stringify(oldAddress) !== JSON.stringify(address);
+      if (addressChanged && ['assigned_delivery', 'shipped', 'out_for_delivery', 'delivered', 'completed'].includes(order.status)) {
+        throw new OrderEditError(409, 'Delivery address cannot be changed after the order is assigned for delivery.');
+      }
+      const oldNotes = order.notes || '';
+      const notes = editInput.notes?.trim() || undefined;
+      const oldItems = order.items.map(item => ({
+        productId: String(item.product),
+        name: item.name,
+        sku: item.sku,
+        price: item.price,
+        mrp: item.mrp,
+        qty: item.qty,
+      }));
+      const newItems = updatedItems.map(item => ({
+        productId: String(item.product),
+        name: item.name,
+        sku: item.sku,
+        price: item.price,
+        mrp: item.mrp,
+        qty: item.qty,
+      }));
+      const changes: { field: string; oldValue: unknown; newValue: unknown }[] = [];
+      if (JSON.stringify(oldItems) !== JSON.stringify(newItems)) changes.push({ field: 'items', oldValue: oldItems, newValue: newItems });
+      if (addressChanged) changes.push({ field: 'address', oldValue: oldAddress, newValue: address });
+      if (oldNotes !== (notes || '')) changes.push({ field: 'notes', oldValue: oldNotes, newValue: notes || '' });
+      for (const [field, before, after] of [
+        ['subtotal', order.subtotal, subtotal],
+        ['shippingCharge', order.shippingCharge, shippingCharge],
+        ['discount', order.discount, discount],
+        ['total', order.total, total],
+      ] as const) {
+        if (before !== after) changes.push({ field, oldValue: before, newValue: after });
+      }
+      if (!changes.length) throw new OrderEditError(400, 'No order changes to save.');
+
+      if (order.paymentStatus === 'paid' || order.paymentMethod === 'cod') {
+        const allProductIds = new Set([...oldQuantities.keys(), ...newItemsByProduct.keys()]);
+        const stockMovements = [];
+        for (const productId of allProductIds) {
+          const delta = (oldQuantities.get(productId) || 0) - (newItemsByProduct.get(productId)?.qty || 0);
+          if (!delta) continue;
+
+          const product = await Product.findOneAndUpdate(
+            { _id: productId, ...(delta < 0 ? { stock: { $gte: -delta } } : {}) },
+            { $inc: { stock: delta } },
+            { new: true, session },
+          );
+          if (!product) {
+            throw new OrderEditError(409, `Insufficient stock to update ${updatedItems.find(item => String(item.product) === productId)?.name || 'an order item'}.`);
+          }
+          stockMovements.push({
+            product: product._id,
+            type: 'adjustment' as const,
+            qty: delta,
+            before: product.stock - delta,
+            after: product.stock,
+            reference: order.orderNumber,
+            note: 'Order items edited',
+            createdBy: req.user!.sub,
+          });
+        }
+        if (stockMovements.length) await StockMovement.create(stockMovements, { session });
+      }
+
+      order.items = updatedItems;
+      order.address = address;
+      order.notes = notes;
+      order.subtotal = subtotal;
+      order.shippingCharge = shippingCharge;
+      order.discount = discount;
+      order.total = total;
+      order.editHistory.push({
+        editedBy: new Types.ObjectId(req.user!.sub),
+        editedAt: new Date(),
+        changes,
+      });
+      await order.save({ session });
+      transactionResult.order = order;
+    });
+
+    const updatedOrder = transactionResult.order;
+    if (!updatedOrder) throw new Error('The order edit transaction did not return an updated order.');
+    await updatedOrder.populate('customer', 'name email');
+    await updatedOrder.populate('items.product', 'name slug');
+    await updatedOrder.populate('editHistory.editedBy', 'name email');
+    await updatedOrder.populate('statusHistory.changedBy', 'name email');
+    return res.json(updatedOrder);
+  } catch (error) {
+    if (error instanceof OrderEditError) return res.status(error.statusCode).json({ error: error.message });
+    console.error('Failed to edit order:', error);
+    return res.status(500).json({ error: 'Could not save order changes.' });
+  } finally {
+    if (session) await session.endSession();
+  }
+});
+
+router.put('/:id/collect-cash', requireAuth, requireRole('super_admin', 'order_manager'), async (req: AuthedRequest, res: Response) => {
+  if (!Types.ObjectId.isValid(req.params.id)) return res.status(404).json({ error: 'Order not found.' });
+  try {
+    const order = await Order.findById(req.params.id);
+    if (!order) return res.status(404).json({ error: 'Order not found.' });
+    if (order.paymentMethod !== 'cod') return res.status(400).json({ error: 'Cash collection is only available for cash-on-delivery orders.' });
+    if (['cancelled', 'returned', 'refunded', 'abandoned'].includes(order.status)) {
+      return res.status(409).json({ error: 'Cash cannot be collected for this order status.' });
+    }
+    if (order.paymentStatus !== 'pending') return res.status(409).json({ error: 'This order payment has already been updated.' });
+
+    const updatedOrder = await Order.findOneAndUpdate(
+      {
+        _id: order._id,
+        paymentMethod: 'cod',
+        paymentStatus: 'pending',
+        total: order.total,
+        status: { $nin: ['cancelled', 'returned', 'refunded', 'abandoned'] },
+      },
+      {
+        $set: { paymentStatus: 'paid' },
+        $push: {
+          editHistory: {
+            editedBy: new Types.ObjectId(req.user!.sub),
+            editedAt: new Date(),
+            note: `Cash collected: ₹${order.total}`,
+            changes: [{ field: 'paymentStatus', oldValue: 'pending', newValue: 'paid' }],
+          },
+        },
+      },
+      { new: true },
+    )
+      .populate('customer', 'name email')
+      .populate('editHistory.editedBy', 'name email')
+      .populate('statusHistory.changedBy', 'name email');
+    if (!updatedOrder) return res.status(409).json({ error: 'The order changed while recording cash collection. Refresh and try again.' });
+    return res.json(updatedOrder);
+  } catch (error) {
+    console.error('Failed to record cash collection:', error);
+    return res.status(500).json({ error: 'Could not record cash collection.' });
+  }
+});
+
 router.put('/:id/status', requireAuth, requireRole('super_admin', 'order_manager'), async (req: AuthedRequest, res: Response) => {
   const { status, note } = req.body;
   const validStatuses = ['pending', 'received', 'confirmed', 'accepted', 'processing', 'packing', 'packed', 'assigned_delivery', 'shipped', 'out_for_delivery', 'delivered', 'completed', 'cancelled', 'returned', 'refunded', 'abandoned'];
   if (!validStatuses.includes(status)) return res.status(400).json({ error: 'Invalid status' });
   const order = await Order.findByIdAndUpdate(req.params.id, {
-    status, $push: { statusHistory: { status, at: new Date(), note } },
-  }, { new: true }).populate('customer', 'email');
+    status, $push: { statusHistory: { status, at: new Date(), note, changedBy: req.user!.sub } },
+  }, { new: true })
+    .populate('customer', 'name email')
+    .populate('statusHistory.changedBy', 'name email')
+    .populate('editHistory.editedBy', 'name email');
   if (!order) return res.status(404).json({ error: 'Not found' });
   const customer = order.customer as any;
   if (customer?.email && ['cancelled', 'completed'].includes(status)) {

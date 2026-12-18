@@ -25,6 +25,19 @@ export interface IAddress {
   country: string;
 }
 
+export interface IOrderEditChange {
+  field: string;
+  oldValue: unknown;
+  newValue: unknown;
+}
+
+export interface IOrderEditHistoryEntry {
+  editedBy: Types.ObjectId;
+  editedAt: Date;
+  note?: string;
+  changes: IOrderEditChange[];
+}
+
 export interface IOrder extends Document {
   orderNumber: string;
   customer: Types.ObjectId;
@@ -44,7 +57,8 @@ export interface IOrder extends Document {
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
   notes?: string;
-  statusHistory: { status: OrderStatus; at: Date; note?: string }[];
+  statusHistory: { status: OrderStatus; at: Date; note?: string; changedBy?: Types.ObjectId }[];
+  editHistory: IOrderEditHistoryEntry[];
 }
 
 const AddressSchema = new Schema<IAddress>({
@@ -75,7 +89,22 @@ const OrderSchema = new Schema<IOrder>({
   razorpayOrderId: { type: String },
   razorpayPaymentId: { type: String },
   notes: { type: String },
-  statusHistory: [{ status: String, at: { type: Date, default: Date.now }, note: String }],
+  statusHistory: [{
+    status: String,
+    at: { type: Date, default: Date.now },
+    note: String,
+    changedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+  }],
+  editHistory: [{
+    editedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    editedAt: { type: Date, default: Date.now },
+    note: { type: String },
+    changes: [{
+      field: { type: String, required: true },
+      oldValue: { type: Schema.Types.Mixed },
+      newValue: { type: Schema.Types.Mixed },
+    }],
+  }],
 }, { timestamps: true });
 
 export const Order = model<IOrder>('Order', OrderSchema);

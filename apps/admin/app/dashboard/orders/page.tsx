@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useEffect, useState, Suspense, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import API from '../../../lib/api';
@@ -44,6 +45,290 @@ const STATUS_COLOR: Record<string, string> = {
   abandoned: 'bg-gray-200 text-gray-500'
 };
 
+interface ProductOption {
+  _id: string;
+  name: string;
+  sku: string;
+  sellingPrice: number;
+  mrp: number;
+  stock: number;
+}
+
+interface DraftOrderItem {
+  productId: string;
+  qty: number;
+  name: string;
+  sku: string;
+  price: number;
+}
+
+function getOrderProductId(item: any): string {
+  return String(item.product?._id || item.product || '');
+}
+
+function getResponseError(data: any, fallback: string): string {
+  return typeof data?.error === 'string' ? data.error : fallback;
+}
+
+function summarizeEditValue(field: string, value: any): string {
+  if (field === 'address' && value) {
+    return [value.name, value.line1, value.line2, value.city, value.state, value.pincode]
+      .filter(Boolean)
+      .join(', ');
+  }
+  if (field === 'items' && Array.isArray(value)) {
+    return value.map(item => `${item.name} × ${item.qty}`).join(', ');
+  }
+  if (value === undefined || value === null || value === '') return '—';
+  return String(value);
+}
+
+function OrderEditForm({ order, onSaved, onCancel }: {
+  order: any;
+  onSaved: (order: any) => void;
+  onCancel: () => void;
+}) {
+  const [products, setProducts] = useState<ProductOption[]>([]);
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [productsError, setProductsError] = useState('');
+  const [items, setItems] = useState<DraftOrderItem[]>(() => order.items.map((item: any) => ({
+    productId: getOrderProductId(item),
+    qty: item.qty,
+    name: item.name,
+    sku: item.sku,
+    price: item.price,
+  })));
+  const [address, setAddress] = useState({
+    name: order.address?.name || '',
+    phone: order.address?.phone || '',
+    line1: order.address?.line1 || '',
+    line2: order.address?.line2 || '',
+    city: order.address?.city || '',
+    state: order.address?.state || '',
+    pincode: order.address?.pincode || '',
+    country: order.address?.country || 'India',
+  });
+  const [notes, setNotes] = useState(order.notes || '');
+  const [productToAdd, setProductToAdd] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    void apiFetch('/products?limit=1000')
+      .then(async response => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(getResponseError(data, 'Could not load products.'));
+        if (active) setProducts(Array.isArray(data.items) ? data.items : []);
+      })
+      .catch(loadError => {
+        if (active) setProductsError(loadError instanceof Error ? loadError.message : 'Could not load products.');
+      })
+      .finally(() => {
+        if (active) setProductsLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  const originalItemQuantities = order.items
+    .map((item: any) => `${getOrderProductId(item)}:${item.qty}`)
+    .sort();
+  const editedItemQuantities = items
+    .map(item => `${item.productId}:${item.qty}`)
+    .sort();
+  const itemListChanged = JSON.stringify(originalItemQuantities) !== JSON.stringify(editedItemQuantities);
+  const subtotal = itemListChanged ? items.reduce((sum, item) => sum + item.price * item.qty, 0) : Number(order.subtotal);
+  const shipping = itemListChanged ? (subtotal >= 500 ? 0 : 49) : Number(order.shippingCharge);
+  const discount = itemListChanged ? Math.min(Number(order.discount) || 0, subtotal + shipping) : Number(order.discount);
+  const estimatedTotal = itemListChanged
+    ? Math.round((subtotal + shipping - discount) * 100) / 100
+    : Number(order.total);
+  const paymentLocksTotal = order.paymentStatus === 'paid'
+    || (order.paymentMethod === 'razorpay' && Boolean(order.razorpayOrderId));
+  const totalWouldChange = Math.round(estimatedTotal * 100) !== Math.round(Number(order.total) * 100);
+  const itemsLocked = !['pending', 'received', 'confirmed', 'accepted', 'processing'].includes(order.status);
+  const addressLocked = ['assigned_delivery', 'shipped', 'out_for_delivery', 'delivered', 'completed'].includes(order.status);
+
+  function addProduct() {
+    const product = products.find(candidate => candidate._id === productToAdd);
+    if (!product) return;
+    const historicalItem = order.items.find((item: any) => getOrderProductId(item) === product._id);
+    setItems(current => {
+      const existing = current.find(item => item.productId === product._id);
+      if (existing) {
+        return current.map(item => item.productId === product._id ? { ...item, qty: item.qty + 1 } : item);
+      }
+      return [...current, {
+        productId: product._id,
+        qty: 1,
+        name: historicalItem?.name || product.name,
+        sku: historicalItem?.sku || product.sku,
+        price: historicalItem?.price ?? product.sellingPrice,
+      }];
+    });
+    setProductToAdd('');
+  }
+
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const response = await apiFetch(`/orders/${order._id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items: items.map(item => ({ productId: item.productId, qty: item.qty })),
+          address,
+          notes,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(getResponseError(data, 'Could not save order changes.'));
+      onSaved(data);
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Could not save order changes.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const inputClass = 'w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-800 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100';
+
+  return (
+    <form onSubmit={save} className="space-y-5">
+      <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="text-sm font-bold text-gray-800">Order items</h3>
+          <span className="text-xs text-gray-500">{items.length} line{items.length === 1 ? '' : 's'}</span>
+        </div>
+        {itemsLocked && <p className="mb-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Items are locked after packing begins. Delivery details and notes can still be edited.</p>}
+        <div className="space-y-3">
+          {items.map((item, index) => (
+            <div key={`${item.productId}-${index}`} className="grid grid-cols-1 gap-2 rounded-xl bg-gray-50 p-3 sm:grid-cols-[minmax(0,1fr)_90px_auto] sm:items-center">
+              <select
+                aria-label={`Product for item ${index + 1}`}
+                value={item.productId}
+                disabled={itemsLocked || productsLoading || Boolean(productsError)}
+                onChange={event => {
+                  const product = products.find(candidate => candidate._id === event.target.value);
+                  if (!product) return;
+                  if (items.some((candidate, candidateIndex) => candidateIndex !== index && candidate.productId === product._id)) {
+                    setError('A product can only appear once. Change its quantity instead.');
+                    return;
+                  }
+                  const historicalItem = order.items.find((candidate: any) => getOrderProductId(candidate) === product._id);
+                  setError('');
+                  setItems(current => current.map((candidate, candidateIndex) => candidateIndex === index
+                    ? {
+                      ...candidate,
+                      productId: product._id,
+                      name: historicalItem?.name || product.name,
+                      sku: historicalItem?.sku || product.sku,
+                      price: historicalItem?.price ?? product.sellingPrice,
+                    }
+                    : candidate));
+                }}
+                className={inputClass}
+              >
+                {!products.some(product => product._id === item.productId) && (
+                  <option value={item.productId}>{item.name} (current item)</option>
+                )}
+                {products.map(product => (
+                  <option key={product._id} value={product._id}>{product.name} · ₹{product.sellingPrice} · stock {product.stock}</option>
+                ))}
+              </select>
+              <input
+                aria-label={`Quantity for ${item.name}`}
+                type="number"
+                min="1"
+                max="999"
+                value={item.qty}
+                disabled={itemsLocked}
+                onChange={event => {
+                  const qty = Math.max(1, Math.min(999, Number(event.target.value) || 1));
+                  setItems(current => current.map((candidate, candidateIndex) => candidateIndex === index ? { ...candidate, qty } : candidate));
+                }}
+                className={inputClass}
+              />
+              <button
+                type="button"
+                disabled={itemsLocked || items.length === 1}
+                onClick={() => setItems(current => current.filter((_, candidateIndex) => candidateIndex !== index))}
+                className="rounded-lg px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Remove
+              </button>
+              <p className="text-xs text-gray-500 sm:col-span-3">{item.sku} · ₹{item.price} each</p>
+            </div>
+          ))}
+        </div>
+        <div className="mt-3 flex gap-2">
+          <select aria-label="Add product" value={productToAdd} disabled={itemsLocked || productsLoading || Boolean(productsError)} onChange={event => setProductToAdd(event.target.value)} className={`${inputClass} flex-1`}>
+            <option value="">Add a product...</option>
+            {products.map(product => (
+              <option key={product._id} value={product._id}>{product.name} · ₹{product.sellingPrice} · stock {product.stock}</option>
+            ))}
+          </select>
+          <button type="button" onClick={addProduct} disabled={itemsLocked || !productToAdd || productsLoading || Boolean(productsError)} className="rounded-lg bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700 disabled:opacity-40">
+            Add
+          </button>
+        </div>
+        {productsLoading && <p className="mt-2 text-xs text-gray-500">Loading available products...</p>}
+        {productsError && <p role="alert" className="mt-2 text-xs text-red-600">{productsError}</p>}
+      </section>
+
+      <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+        <h3 className="mb-3 text-sm font-bold text-gray-800">Delivery details</h3>
+        {addressLocked && <p className="mb-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">The delivery address is locked after the order is assigned for delivery.</p>}
+        <fieldset disabled={addressLocked} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <input required aria-label="Recipient name" placeholder="Recipient name" value={address.name} onChange={event => setAddress({ ...address, name: event.target.value })} className={inputClass} />
+          <input required aria-label="Phone number" placeholder="Phone number" value={address.phone} onChange={event => setAddress({ ...address, phone: event.target.value })} className={inputClass} />
+          <input required aria-label="Address line 1" placeholder="Address line 1" value={address.line1} onChange={event => setAddress({ ...address, line1: event.target.value })} className={`${inputClass} sm:col-span-2`} />
+          <input aria-label="Address line 2" placeholder="Address line 2" value={address.line2} onChange={event => setAddress({ ...address, line2: event.target.value })} className={`${inputClass} sm:col-span-2`} />
+          <input required aria-label="City" placeholder="City" value={address.city} onChange={event => setAddress({ ...address, city: event.target.value })} className={inputClass} />
+          <input required aria-label="State" placeholder="State" value={address.state} onChange={event => setAddress({ ...address, state: event.target.value })} className={inputClass} />
+          <input required aria-label="PIN code" placeholder="PIN code" value={address.pincode} onChange={event => setAddress({ ...address, pincode: event.target.value })} className={inputClass} />
+          <input required aria-label="Country" placeholder="Country" value={address.country} onChange={event => setAddress({ ...address, country: event.target.value })} className={inputClass} />
+        </fieldset>
+        <label className="mt-3 block text-sm font-semibold text-gray-700">
+          Order notes
+          <textarea maxLength={500} value={notes} onChange={event => setNotes(event.target.value)} className={`${inputClass} mt-1 min-h-20 resize-y`} />
+        </label>
+      </section>
+
+      <section className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+        <h3 className="text-sm font-bold text-gray-800">Total preview</h3>
+        <dl className="mt-2 space-y-1 text-sm">
+          <div className="flex justify-between"><dt>Subtotal</dt><dd>₹{subtotal.toFixed(2)}</dd></div>
+          <div className="flex justify-between"><dt>Shipping</dt><dd>₹{shipping.toFixed(2)}</dd></div>
+          <div className="flex justify-between"><dt>{order.couponCode && itemListChanged ? 'Current discount estimate' : 'Existing discount'}</dt><dd>-₹{discount.toFixed(2)}</dd></div>
+          <div className="flex justify-between border-t border-gray-100 pt-2 font-bold">
+            <dt>Total</dt>
+            <dd>{order.couponCode && itemListChanged ? 'Recalculated on save' : `₹${estimatedTotal.toFixed(2)}`}</dd>
+          </div>
+        </dl>
+        {order.couponCode && (
+          <p className="mt-2 text-xs text-gray-500">Coupon {order.couponCode} is recalculated from its current terms when item changes are saved.</p>
+        )}
+        {paymentLocksTotal && (
+          <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-800">
+            Payment is already paid or checkout has started. You can edit details, but the total must remain ₹{Number(order.total).toFixed(2)}. Cash collection, additional charges, and refunds must be handled separately.
+          </p>
+        )}
+      </section>
+
+      {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <div className="flex justify-end gap-2 pb-2">
+        <button type="button" onClick={onCancel} className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-50">Cancel</button>
+        <button type="submit" disabled={busy || (paymentLocksTotal && totalWouldChange && !order.couponCode)} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">
+          {busy ? 'Saving...' : 'Save order'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function OrdersContent() {
   const searchParams = useSearchParams();
   const currentStatus = searchParams.get('status') || '';
@@ -54,10 +339,13 @@ function OrdersContent() {
   const [selected, setSelected] = useState<any>(null);
   const [newStatus, setNewStatus] = useState('');
   const [loading, setLoading] = useState(true);
-  
-  // Tabs inside the slide-over
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [actionBusy, setActionBusy] = useState(false);
   const [slideOverTab, setSlideOverTab] = useState<'summary' | 'kot' | 'edit'>('summary');
   const lastOrderIdRef = useRef<string | null>(null);
+  const detailRequestRef = useRef(0);
 
   async function load(isPolling = false) {
     if (!isPolling) setLoading(true);
@@ -96,6 +384,39 @@ function OrdersContent() {
   useEffect(() => { load(); }, [page, currentStatus]);
   useEffect(() => { setPage(1); }, [currentStatus]);
 
+  async function openOrder(order: any) {
+    const requestId = ++detailRequestRef.current;
+    setSelected(order);
+    setNewStatus(order.status);
+    setSlideOverTab('summary');
+    setDetailLoading(true);
+    setDetailError('');
+    setActionError('');
+    try {
+      const response = await apiFetch(`/orders/${order._id}`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(getResponseError(data, 'Could not load order details.'));
+      if (requestId === detailRequestRef.current) {
+        setSelected(data);
+        setNewStatus(data.status);
+      }
+    } catch (error) {
+      if (requestId === detailRequestRef.current) {
+        setDetailError(error instanceof Error ? error.message : 'Could not load order details.');
+      }
+    } finally {
+      if (requestId === detailRequestRef.current) setDetailLoading(false);
+    }
+  }
+
+  function closeOrder() {
+    detailRequestRef.current += 1;
+    setSelected(null);
+    setDetailLoading(false);
+    setDetailError('');
+    setActionError('');
+  }
+
   // Real-time EventSource reload
   useEffect(() => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
@@ -119,14 +440,42 @@ function OrdersContent() {
 
   async function updateStatus(statusToSet = newStatus, note = '') {
     if (!selected || !statusToSet) return;
-    await apiFetch(`/orders/${selected._id}/status`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: statusToSet, note }),
-    });
-    setSelected({ ...selected, status: statusToSet });
-    setNewStatus(statusToSet);
-    load();
+    setActionBusy(true);
+    setActionError('');
+    try {
+      const response = await apiFetch(`/orders/${selected._id}/status`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: statusToSet, note }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(getResponseError(data, 'Could not update order status.'));
+      setSelected((current: any) => current?._id === data._id ? { ...current, ...data } : current);
+      setNewStatus(data.status);
+      void load(true);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not update order status.');
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function collectCash() {
+    if (!selected) return;
+    if (!window.confirm(`Confirm that ₹${Number(selected.total).toFixed(2)} cash was collected for order #${selected.orderNumber}?`)) return;
+    setActionBusy(true);
+    setActionError('');
+    try {
+      const response = await apiFetch(`/orders/${selected._id}/collect-cash`, { method: 'PUT' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(getResponseError(data, 'Could not record cash collection.'));
+      setSelected((current: any) => current?._id === data._id ? { ...current, ...data } : current);
+      void load(true);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not record cash collection.');
+    } finally {
+      setActionBusy(false);
+    }
   }
 
   async function handleExport() {
@@ -150,9 +499,15 @@ function OrdersContent() {
   return (
     <div className="relative h-full flex flex-col">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-4 shrink-0">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-800 capitalize">{activeLabel}</h1>
-          <p className="text-sm text-gray-500 mt-1">Manage and track your {activeLabel.toLowerCase()}</p>
+        <div className="flex items-center gap-3">
+          <Link href="/dashboard" className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-50" aria-label="Back to dashboard">
+            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
+            <span className="hidden sm:inline">Back</span>
+          </Link>
+          <div>
+            <h1 className="text-2xl font-bold text-gray-800 capitalize">{activeLabel}</h1>
+            <p className="text-sm text-gray-500 mt-1">Manage and track your {activeLabel.toLowerCase()}</p>
+          </div>
         </div>
         <button onClick={handleExport} className="bg-white border border-gray-200 text-gray-700 px-4 py-2 rounded-xl text-sm font-bold hover:bg-gray-50 flex items-center gap-2 shadow-sm transition-all self-start sm:self-auto">
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
@@ -179,7 +534,7 @@ function OrdersContent() {
                 <tr><td colSpan={7} className="px-4 py-8 text-center text-gray-400">Loading orders...</td></tr>
               ) : orders.map(o => (
                 <tr key={o._id} 
-                  onClick={() => { setSelected(o); setNewStatus(o.status); setSlideOverTab('summary'); }}
+                  onClick={() => void openOrder(o)}
                   className="hover:bg-indigo-50/40 cursor-pointer transition-colors group">
                   <td className="px-4 py-3 font-mono text-xs font-bold text-indigo-600 group-hover:text-indigo-800">{o.orderNumber}</td>
                   <td className="px-4 py-3 text-gray-700 font-medium">{o.customer?.name || o.customer?.email || '—'}</td>
@@ -217,12 +572,16 @@ function OrdersContent() {
       {/* Slide-over Order Details */}
       {selected && (
         <>
-          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 transition-opacity" onClick={() => setSelected(null)} />
+          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 transition-opacity" onClick={closeOrder} />
           <div className="fixed inset-y-0 right-0 z-50 w-full max-w-2xl bg-white shadow-2xl flex flex-col transform transition-transform animate-slide-in">
             
             {/* Header */}
             <div className="px-6 py-5 border-b border-gray-100 bg-gray-50/50 flex items-center justify-between shrink-0">
-              <div>
+              <div className="flex min-w-0 items-center gap-3">
+                <button type="button" onClick={closeOrder} aria-label="Back to orders" className="shrink-0 rounded-lg p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-800">
+                  <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
+                </button>
+                <div className="min-w-0">
                 <div className="flex items-center gap-3">
                   <h2 className="text-xl font-extrabold text-gray-900">Order #{selected.orderNumber}</h2>
                   <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide whitespace-nowrap ${STATUS_COLOR[selected.status] || 'bg-gray-100 text-gray-600'}`}>
@@ -230,6 +589,7 @@ function OrdersContent() {
                   </span>
                 </div>
                 <p className="text-sm text-gray-500 mt-1 font-medium">{new Date(selected.createdAt).toLocaleString('en-IN')}</p>
+                </div>
               </div>
               <div className="flex items-center gap-2">
                 <a href={`${API}/invoices/${selected._id}`}
@@ -246,7 +606,7 @@ function OrdersContent() {
                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>
                   Invoice
                 </a>
-                <button onClick={() => setSelected(null)} className="p-2 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
+                <button onClick={closeOrder} aria-label="Close order details" className="p-2 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
                   <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
               </div>
@@ -259,8 +619,8 @@ function OrdersContent() {
                 { id: 'kot', label: 'KOT (Kitchen)' },
                 { id: 'edit', label: 'Edit Order' }
               ].map(t => (
-                <button key={t.id} onClick={() => setSlideOverTab(t.id as any)}
-                  className={`px-4 py-3 text-sm font-bold tracking-wide uppercase transition-colors border-b-2 ${slideOverTab === t.id ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>
+                <button key={t.id} disabled={detailLoading || Boolean(detailError)} onClick={() => setSlideOverTab(t.id as any)}
+                  className={`px-4 py-3 text-sm font-bold tracking-wide uppercase transition-colors border-b-2 disabled:cursor-not-allowed disabled:opacity-50 ${slideOverTab === t.id ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>
                   {t.label}
                 </button>
               ))}
@@ -268,9 +628,10 @@ function OrdersContent() {
 
             {/* Content Area */}
             <div className="flex-1 overflow-y-auto p-6 bg-gray-50/30">
-              
+              {detailError && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{detailError}</p>}
+              {detailLoading && <p className="mb-4 text-sm text-gray-500">Loading order details...</p>}
               {/* SUMMARY TAB */}
-              {slideOverTab === 'summary' && (
+              {slideOverTab === 'summary' && !detailLoading && (
                 <div className="space-y-6">
                   <div className="grid grid-cols-2 gap-6">
                     <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
@@ -315,6 +676,58 @@ function OrdersContent() {
                       <div className="pt-2 border-t border-gray-200 flex justify-between"><span className="font-extrabold text-gray-900">Total</span><span className="font-extrabold text-indigo-600 text-lg">₹{selected.total}</span></div>
                     </div>
                   </div>
+
+                  <section className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+                    <h3 className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Edit history</h3>
+                    {selected.editHistory?.length ? (
+                      <ol className="mt-3 space-y-4">
+                        {[...selected.editHistory].reverse().map((entry: any, index: number) => {
+                          const editor = typeof entry.editedBy === 'object' ? entry.editedBy : null;
+                          return (
+                            <li key={`${entry._id || index}`} className="border-l-2 border-indigo-100 pl-3">
+                              <p className="text-sm font-semibold text-gray-800">{editor?.name || editor?.email || 'Staff member'}</p>
+                              <p className="text-xs text-gray-500">{new Date(entry.editedAt).toLocaleString('en-IN')}{entry.note ? ` · ${entry.note}` : ''}</p>
+                              <ul className="mt-2 space-y-2">
+                                {entry.changes?.map((change: any, changeIndex: number) => (
+                                  <li key={`${change.field}-${changeIndex}`} className="text-xs leading-5 text-gray-600">
+                                    <span className="font-semibold capitalize">{change.field.replace(/([A-Z])/g, ' $1')}</span>
+                                    <span className="block break-words text-gray-500">
+                                      {summarizeEditValue(change.field, change.oldValue)} → {summarizeEditValue(change.field, change.newValue)}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </li>
+                          );
+                        })}
+                      </ol>
+                    ) : (
+                      <p className="mt-2 text-sm text-gray-400">No edits have been recorded.</p>
+                    )}
+                  </section>
+
+                  <section className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+                    <h3 className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Status history</h3>
+                    {selected.statusHistory?.length ? (
+                      <ol className="mt-3 space-y-3">
+                        {[...selected.statusHistory].reverse().map((entry: any, index: number) => {
+                          const editor = typeof entry.changedBy === 'object' ? entry.changedBy : null;
+                          return (
+                            <li key={`${entry._id || index}`} className="flex items-start justify-between gap-3 text-sm">
+                              <div>
+                                <p className="font-semibold capitalize text-gray-800">{String(entry.status).replace(/_/g, ' ')}</p>
+                                {entry.note && <p className="mt-0.5 text-xs text-gray-500">{entry.note}</p>}
+                                <p className="mt-0.5 text-xs text-gray-500">{editor?.name || editor?.email || 'System'}</p>
+                              </div>
+                              <time className="shrink-0 text-right text-xs text-gray-400">{new Date(entry.at).toLocaleString('en-IN')}</time>
+                            </li>
+                          );
+                        })}
+                      </ol>
+                    ) : (
+                      <p className="mt-2 text-sm text-gray-400">No status changes recorded.</p>
+                    )}
+                  </section>
                 </div>
               )}
 
@@ -344,38 +757,50 @@ function OrdersContent() {
               )}
 
               {/* EDIT TAB */}
-              {slideOverTab === 'edit' && (
-                <div className="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm flex flex-col items-center justify-center text-center py-16">
-                  <div className="w-16 h-16 bg-indigo-50 text-indigo-600 rounded-full flex items-center justify-center mb-4">
-                    <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
-                  </div>
-                  <h3 className="text-lg font-bold text-gray-900">Edit Order UI Placeholder</h3>
-                  <p className="text-gray-500 text-sm mt-2 max-w-sm">Full backend recalculation for taxes, discounts, and payments is required to safely edit paid orders. This UI is ready for the next integration phase.</p>
-                  <button className="mt-6 bg-gray-100 text-gray-500 px-6 py-2.5 rounded-xl text-sm font-bold cursor-not-allowed">Edit Feature Locked</button>
-                </div>
+              {slideOverTab === 'edit' && !detailLoading && (
+                <OrderEditForm
+                  key={selected._id}
+                  order={selected}
+                  onCancel={() => setSlideOverTab('summary')}
+                  onSaved={updatedOrder => {
+                    setSelected(updatedOrder);
+                    setNewStatus(updatedOrder.status);
+                    setActionError('');
+                    setSlideOverTab('summary');
+                    void load(true);
+                  }}
+                />
               )}
             </div>
 
             {/* Footer / Status Actions */}
+            {slideOverTab !== 'edit' && !detailLoading && !detailError && (
             <div className="p-4 border-t border-gray-100 bg-white shrink-0 shadow-[0_-4px_20px_rgba(0,0,0,0.03)] flex flex-col gap-3">
+              {actionError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p>}
               {['pending', 'received', 'confirmed'].includes(selected.status) ? (
                 <div className="flex gap-3">
-                  <button onClick={() => updateStatus('accepted')} className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white py-3 rounded-xl text-sm font-extrabold uppercase tracking-widest transition-all shadow-sm">
+                  <button onClick={() => updateStatus('accepted')} disabled={actionBusy} className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white py-3 rounded-xl text-sm font-extrabold uppercase tracking-widest transition-all shadow-sm disabled:opacity-50">
                     Accept Order
                   </button>
                   <button onClick={() => {
                     const remark = window.prompt('Enter a message for the customer explaining why the order is being cancelled (e.g., "This item is currently out of stock.").');
                     if (remark !== null) updateStatus('cancelled', remark);
-                  }} className="flex-1 bg-red-500 hover:bg-red-600 text-white py-3 rounded-xl text-sm font-extrabold uppercase tracking-widest transition-all shadow-sm">
+                  }} disabled={actionBusy} className="flex-1 bg-red-500 hover:bg-red-600 text-white py-3 rounded-xl text-sm font-extrabold uppercase tracking-widest transition-all shadow-sm disabled:opacity-50">
                     Reject Order
                   </button>
                 </div>
               ) : NEXT_STEP[selected.status] && (
                 <button 
                   onClick={() => updateStatus(NEXT_STEP[selected.status])} 
-                  className="w-full bg-emerald-500 hover:bg-emerald-600 text-white py-3 rounded-xl text-sm font-extrabold uppercase tracking-widest transition-all shadow-sm flex items-center justify-center gap-2">
+                  disabled={actionBusy}
+                  className="w-full bg-emerald-500 hover:bg-emerald-600 text-white py-3 rounded-xl text-sm font-extrabold uppercase tracking-widest transition-all shadow-sm flex items-center justify-center gap-2 disabled:opacity-50">
                   <span>Mark as {NEXT_STEP[selected.status].replace(/_/g, ' ')}</span>
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
+                </button>
+              )}
+              {selected.paymentMethod === 'cod' && selected.paymentStatus === 'pending' && !['cancelled', 'returned', 'refunded', 'abandoned'].includes(selected.status) && (
+                <button type="button" onClick={() => void collectCash()} disabled={actionBusy} className="w-full rounded-xl border border-emerald-200 bg-emerald-50 py-3 text-sm font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50">
+                  {actionBusy ? 'Updating payment...' : 'Record cash collected'}
                 </button>
               )}
               <div className="flex gap-3 items-end">
@@ -386,12 +811,13 @@ function OrdersContent() {
                     {STATUSES.map(s => <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>)}
                   </select>
                 </div>
-                <button onClick={() => updateStatus(newStatus)} disabled={newStatus === selected.status}
+                <button onClick={() => updateStatus(newStatus)} disabled={actionBusy || newStatus === selected.status}
                   className="bg-indigo-600 text-white px-5 py-2 rounded-lg text-sm font-semibold hover:bg-indigo-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed">
-                  Save
+                  {actionBusy ? 'Saving...' : 'Save'}
                 </button>
               </div>
             </div>
+            )}
 
           </div>
         </>

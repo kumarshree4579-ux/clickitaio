@@ -103,6 +103,27 @@ export const OrderSchema = z.object({
   notes: z.string().max(500).optional(),
 });
 
+export const OrderEditSchema = z.object({
+  items: z.array(z.object({
+    productId: z.string().regex(/^[0-9a-f]{24}$/i).transform(value => value.toLowerCase()),
+    qty: z.number().int().positive().max(999),
+  })).min(1).max(100).refine(
+    items => new Set(items.map(item => item.productId)).size === items.length,
+    'An order can only contain one line per product',
+  ),
+  address: z.object({
+    name: z.string().trim().min(1).max(100),
+    phone: z.string().trim().min(10).max(15),
+    line1: z.string().trim().min(1).max(200),
+    line2: z.string().trim().max(200).optional(),
+    city: z.string().trim().min(1).max(100),
+    state: z.string().trim().min(1).max(100),
+    pincode: z.string().trim().min(4).max(10),
+    country: z.string().trim().min(1).max(100),
+  }),
+  notes: z.string().max(500).optional(),
+});
+
 export const ReviewSchema = z.object({
   product: z.string(),
   rating: z.number().int().min(1).max(5),

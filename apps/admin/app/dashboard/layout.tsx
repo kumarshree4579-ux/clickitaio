@@ -539,7 +539,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </svg>
           </button>
 
-          <div className="flex-1" />
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <img src="/unnamed.webp" alt="" className="h-8 w-8 rounded-lg object-contain" />
+            <span className="truncate text-sm font-bold text-slate-700">Clickit Admin</span>
+          </div>
 
           <div className="flex flex-col items-end">
             <button type="button" onClick={enableRingtone} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
