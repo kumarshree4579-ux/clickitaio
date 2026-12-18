@@ -295,7 +295,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const targetOrderId = new URLSearchParams(window.location.search).get('newOrderId');
     const dashboardOpenedAt = Date.now();
 
-    let firstPendingCheck = true;
     let checkingPendingOrders = false;
     const loadPendingOrders = async () => {
       if (checkingPendingOrders) return;
@@ -308,16 +307,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         for (const order of orders) {
           const createdAt = new Date(order.createdAt).getTime();
           const arrivedDuringSession = Number.isFinite(createdAt) && createdAt >= dashboardOpenedAt;
-          if (firstPendingCheck && !arrivedDuringSession && order._id !== targetOrderId) {
+          if (!arrivedDuringSession && order._id !== targetOrderId) {
             queuedOrderIdsRef.current.add(order._id);
           } else {
-            queueOrder(order, !firstPendingCheck || arrivedDuringSession);
+            queueOrder(order, arrivedDuringSession);
           }
         }
       } catch (error) {
         console.error('Could not refresh pending order alerts:', error);
       } finally {
-        firstPendingCheck = false;
         checkingPendingOrders = false;
       }
     };
