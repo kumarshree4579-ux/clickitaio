@@ -287,33 +287,41 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     const es = new EventSource(`${API}/stream?token=${t}`);
     const targetOrderId = new URLSearchParams(window.location.search).get('newOrderId');
+    const dashboardOpenedAt = Date.now();
 
     let firstPendingCheck = true;
+    let checkingPendingOrders = false;
     const loadPendingOrders = async () => {
+      if (checkingPendingOrders) return;
+      checkingPendingOrders = true;
       try {
         const response = await apiFetch('/orders?limit=20&status=pending,received,confirmed');
         if (!response.ok) throw new Error('Could not check for pending orders.');
         const data = await response.json();
         const orders: IncomingOrder[] = Array.isArray(data.items) ? data.items : [];
-        const recentlyCreatedAfter = Date.now() - alertSettingsRef.current.duration * 1000;
         for (const order of orders) {
           const createdAt = new Date(order.createdAt).getTime();
-          const isRecent = Number.isFinite(createdAt) && createdAt >= recentlyCreatedAfter;
-          if (firstPendingCheck && !isRecent && order._id !== targetOrderId) {
+          const arrivedDuringSession = Number.isFinite(createdAt) && createdAt >= dashboardOpenedAt;
+          if (firstPendingCheck && !arrivedDuringSession && order._id !== targetOrderId) {
             queuedOrderIdsRef.current.add(order._id);
           } else {
-            queueOrder(order, !firstPendingCheck || isRecent);
+            queueOrder(order, !firstPendingCheck || arrivedDuringSession);
           }
         }
       } catch (error) {
         console.error('Could not refresh pending order alerts:', error);
       } finally {
         firstPendingCheck = false;
+        checkingPendingOrders = false;
       }
     };
 
     void loadPendingOrders();
     const pendingOrderPoll = window.setInterval(() => void loadPendingOrders(), 5000);
+    const refreshPendingOrders = () => {
+      if (document.visibilityState === 'visible') void loadPendingOrders();
+    };
+    document.addEventListener('visibilitychange', refreshPendingOrders);
 
     if (targetOrderId) {
       void apiFetch(`/orders/${encodeURIComponent(targetOrderId)}`)
@@ -364,6 +372,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     return () => {
       es.close();
       window.clearInterval(pendingOrderPoll);
+      document.removeEventListener('visibilitychange', refreshPendingOrders);
       stopSound(audioCtxRef, soundGainRef);
     };
   }, [queueOrder]);
