@@ -4,11 +4,10 @@ import crypto from 'crypto';
 import { Order } from '../models/order';
 import { Product } from '../models/product';
 import { StockMovement } from '../models/stockMovement';
-import { User } from '../models/user';
 import { Coupon } from '../models/coupon';
 import { Cart } from '../models/cart';
 import { requireAuth, requireRole, AuthedRequest } from '../middleware/auth';
-import { sendOrderConfirmationEmail, sendOrderStatusEmail } from '../utils/mailer';
+import { sendOrderStatusEmail } from '../utils/mailer';
 import { validate, OrderSchema } from '../utils/validation';
 import { StoreSettings } from '../models/storeSettings';
 import { sse } from '../services/sse';
@@ -85,9 +84,6 @@ router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, 
 
     // Clear the cart
     await Cart.findOneAndDelete({ user: req.user!.sub });
-
-    const user = await User.findById(req.user!.sub);
-    if (user?.email) sendOrderConfirmationEmail(user.email, order).catch(() => { });
 
     if (paymentMethod === 'cod') {
       // Broadcast new order to admins
@@ -187,8 +183,10 @@ router.put('/:id/status', requireAuth, requireRole('super_admin', 'order_manager
   }, { new: true }).populate('customer', 'email');
   if (!order) return res.status(404).json({ error: 'Not found' });
   const customer = order.customer as any;
-  if (customer?.email && ['completed', 'cancelled'].includes(status)) {
-    sendOrderStatusEmail(customer.email, order.orderNumber, status).catch(() => { });
+  if (customer?.email && ['cancelled', 'completed'].includes(status)) {
+    void sendOrderStatusEmail(customer.email, order.orderNumber, status).catch(error => {
+      console.error(`Failed to send final-status email for order ${order.orderNumber}:`, error);
+    });
   }
 
   // Broadcast status update to the customer
