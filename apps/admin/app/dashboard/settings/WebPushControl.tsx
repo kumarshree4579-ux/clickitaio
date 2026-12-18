@@ -99,7 +99,7 @@ export default function WebPushControl() {
             {status === 'enabled' ? 'This device is enabled' : status === 'unsupported' ? 'Push is not supported here' : 'Enable alerts on this device'}
           </p>
           <p className="mt-1 text-xs leading-5 text-gray-500">
-            Admin tries to enable alerts when the dashboard loads. If your browser blocks the prompt, use the button below. On Android, allow sound and vibration for Clickit Admin or the browser site notifications in system settings. Background PWA alerts use the Android notification sound, not the in-dashboard ringtone.
+            If the browser blocks setup on page load, use the button below. On Android, enable sound for Chrome and this site under Android Settings &gt; Notifications; silent notifications, Do Not Disturb, or muted notification volume can suppress it. Background alerts use Android&apos;s notification sound, not the custom in-dashboard ringtone. For the custom ringtone, keep this dashboard open and tap Enable ringtone once. Also check Settings &gt; Order Alert Settings is not set to None.
           </p>
         </div>
         <button

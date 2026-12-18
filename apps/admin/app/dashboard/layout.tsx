@@ -439,6 +439,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <button type="button" onClick={enableRingtone} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
               {ringtoneEnabled ? 'Test ringtone' : 'Enable ringtone'}
             </button>
+            {!ringtoneEnabled && !ringtoneError && (
+              <p className="mt-1 max-w-48 text-right text-[10px] text-slate-500">
+                Tap once to enable in-tab audio. Background alerts use Android notification sound.
+              </p>
+            )}
             {ringtoneError && <p role="alert" className="mt-1 max-w-48 text-right text-[10px] text-red-600">{ringtoneError}</p>}
           </div>
 
