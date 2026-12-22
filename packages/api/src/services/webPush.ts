@@ -96,3 +96,67 @@ export async function sendNewOrderPush(order: { _id: unknown; orderNumber: strin
     }
   }
 }
+
+export async function sendCustomerPush(customerId: string, payload: { title: string; body: string; data?: Record<string, string> }): Promise<void> {
+  const [subscriptions, devices] = await Promise.all([
+    WebPushSubscription.find({ userId: customerId }),
+    DeviceToken.find({ userId: customerId, platform: 'apk' }).select('_id token').lean(),
+  ]);
+  if (!subscriptions.length && !devices.length) return;
+
+  if (subscriptions.length) {
+    getWebPushPublicKey();
+    const webPayload = JSON.stringify({ title: payload.title, body: payload.body, url: '/orders', tag: `order-update-${customerId}`, ...payload.data });
+    await Promise.all(subscriptions.map(async sub => {
+      try {
+        await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, webPayload);
+      } catch (error) {
+        const statusCode = getStatusCode(error);
+        if (statusCode === 404 || statusCode === 410) { await WebPushSubscription.deleteOne({ _id: sub._id }); return; }
+        console.error(`Customer web push failed for ${sub._id}:`, error);
+      }
+    }));
+  }
+
+  const expo = new Expo();
+  const messages = devices
+    .filter(d => Expo.isExpoPushToken(d.token))
+    .map(d => ({ to: d.token, title: payload.title, body: payload.body, sound: 'default' as const, priority: 'high' as const, channelId: 'default', data: payload.data || {} }));
+  for (const chunk of expo.chunkPushNotifications(messages)) {
+    try { await expo.sendPushNotificationsAsync(chunk); } catch (err) { console.error('Customer APK push failed:', err); }
+  }
+}
+
+export async function sendMarketingWebPush(title: string, message: string, tag: string): Promise<{ sent: number; failed: number }> {
+  const subscriptions = await WebPushSubscription.find().select('_id endpoint keys').lean();
+  if (!subscriptions.length) return { sent: 0, failed: 0 };
+
+  getWebPushPublicKey();
+  let sent = 0;
+  let failed = 0;
+
+  await Promise.all(subscriptions.map(async subscription => {
+    try {
+      await webpush.sendNotification({
+        endpoint: subscription.endpoint,
+        keys: subscription.keys,
+      }, JSON.stringify({
+        title,
+        body: message,
+        url: '/',
+        tag,
+      }));
+      sent += 1;
+    } catch (error) {
+      const statusCode = getStatusCode(error);
+      if (statusCode === 404 || statusCode === 410) {
+        await WebPushSubscription.deleteOne({ _id: subscription._id });
+        return;
+      }
+      failed += 1;
+      console.error(`Failed to send marketing web push to subscription ${subscription._id}:`, error);
+    }
+  }));
+
+  return { sent, failed };
+}

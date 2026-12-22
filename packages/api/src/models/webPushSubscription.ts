@@ -1,7 +1,7 @@
 import { Document, Schema, Types, model } from 'mongoose';
 
 export interface IWebPushSubscription extends Document {
-  userId: Types.ObjectId;
+  userId?: Types.ObjectId;
   endpoint: string;
   keys: {
     p256dh: string;
@@ -11,7 +11,7 @@ export interface IWebPushSubscription extends Document {
 }
 
 const WebPushSubscriptionSchema = new Schema<IWebPushSubscription>({
-  userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  userId: { type: Schema.Types.ObjectId, ref: 'User' },
   endpoint: { type: String, required: true, unique: true },
   keys: {
     p256dh: { type: String, required: true },

@@ -23,11 +23,12 @@ export default function CheckoutPage() {
   const [showNewAddrSheet, setShowNewAddrSheet] = useState(false);
   const [bookingForOther, setBookingForOther] = useState(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
-  const [paymentMethod, setPaymentMethod] = useState<'razorpay' | 'cod'>('razorpay');
+  const [paymentMethod, setPaymentMethod] = useState<'razorpay' | 'cod'>('cod');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [showMap, setShowMap] = useState(false);
   const [storeSettings, setStoreSettings] = useState<any>(null);
+  const onlinePaymentEnabled = storeSettings?.isOnlinePaymentEnabled === true;
   const [coupon, setCoupon] = useState<any>(null);
 
   useEffect(() => {
@@ -63,7 +64,20 @@ export default function CheckoutPage() {
         setShowNewAddrSheet(true);
       });
       
-    fetch(`${API}/settings/public`).then(r => r.json()).then(setStoreSettings).catch(() => { });
+    fetch(`${API}/settings/public`)
+      .then(r => {
+        if (!r.ok) throw new Error('Could not load payment settings.');
+        return r.json();
+      })
+      .then((settings) => {
+        setStoreSettings(settings);
+        setPaymentMethod(settings.isOnlinePaymentEnabled === true ? 'razorpay' : 'cod');
+      })
+      .catch((settingsError: unknown) => {
+        console.error('Could not load checkout settings:', settingsError);
+        setStoreSettings({ isOnlinePaymentEnabled: false });
+        setPaymentMethod('cod');
+      });
   }, [router]);
 
   const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
@@ -240,7 +254,9 @@ export default function CheckoutPage() {
             <h2 className="text-[12px] font-extrabold text-gray-400 uppercase tracking-widest mb-3">Payment Method</h2>
             <div className="space-y-2.5">
               {[
-                { value: 'razorpay', label: 'Online Payment', sub: 'UPI, Cards, Net Banking, Wallets', icon: '💳' },
+                ...(onlinePaymentEnabled ? [
+                  { value: 'razorpay', label: 'Online Payment', sub: 'UPI, Cards, Net Banking, Wallets', icon: '💳' },
+                ] : []),
                 { value: 'cod', label: 'Cash on Delivery', sub: 'Pay when your order arrives', icon: '💵' },
               ].map(opt => (
                 <label key={opt.value} className={`flex items-center justify-between p-3.5 border rounded-xl cursor-pointer transition-colors ${paymentMethod === opt.value ? 'border-indigo-400 bg-primary-light/50 shadow-sm' : 'border-gray-200 hover:bg-gray-50'}`}>

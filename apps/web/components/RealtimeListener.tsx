@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef } from 'react';
+import { enableWebPushForCurrentDevice, isWebPushSupported } from '../lib/webPush';
 
 export default function RealtimeListener() {
   const esRef = useRef<EventSource | null>(null);
@@ -43,8 +44,17 @@ export default function RealtimeListener() {
       es.addEventListener('marketing', (e) => {
         try {
           const data = JSON.parse(e.data);
-          if ('Notification' in window && Notification.permission === 'granted') {
-            new Notification(data.title, { body: data.message });
+          if ('Notification' in window && Notification.permission === 'granted' && 'serviceWorker' in navigator) {
+            void navigator.serviceWorker.getRegistration('/')
+              .then(registration => registration?.pushManager.getSubscription())
+              .then(subscription => {
+                if (!subscription && Notification.permission === 'granted') {
+                  new Notification(data.title, { body: data.message, tag: data.tag });
+                }
+              })
+              .catch(error => {
+                console.error('Could not check browser push subscription:', error);
+              });
           }
         } catch {}
       });
@@ -61,9 +71,24 @@ export default function RealtimeListener() {
       };
     }
 
-    // Request notification permission
-    if ('Notification' in window && Notification.permission === 'default') {
-      Notification.requestPermission();
+    function enableBackgroundPush() {
+      void enableWebPushForCurrentDevice().catch(error => {
+        console.error('Could not enable browser push notifications:', error);
+      });
+    }
+
+    if (isWebPushSupported()) {
+      if (Notification.permission === 'default') {
+        void Notification.requestPermission()
+          .then(permission => {
+            if (permission === 'granted') enableBackgroundPush();
+          })
+          .catch(error => {
+            console.error('Could not request browser notification permission:', error);
+          });
+      } else if (Notification.permission === 'granted') {
+        enableBackgroundPush();
+      }
     }
 
     connect();

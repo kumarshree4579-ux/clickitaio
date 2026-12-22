@@ -19,6 +19,17 @@ export const OtpVerifySchema = z.object({
   email: z.string().email().optional(),
   mobile: z.string().min(10).max(15).optional(),
   otp: z.string().length(6),
+  name: z.string().trim().min(1).max(100).optional(),
+  gender: z.enum(['female', 'male', 'non_binary', 'prefer_not_to_say']).optional(),
+  dateOfBirth: z.string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .refine(value => {
+      const date = new Date(`${value}T00:00:00.000Z`);
+      return !Number.isNaN(date.getTime())
+        && date.toISOString().slice(0, 10) === value
+        && value <= new Date().toISOString().slice(0, 10);
+    }, 'Date of birth must be a valid date in the past')
+    .optional(),
 }).refine(data => data.email || data.mobile, {
   message: 'Either email or mobile is required',
 });
@@ -26,7 +37,17 @@ export const OtpVerifySchema = z.object({
 export const ProfileUpdateSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   mobile: z.string().trim().transform(value => value.replace(/[\s()-]/g, '')).pipe(z.string().regex(/^\+?\d{10,15}$/)).optional(),
-}).refine(data => data.name !== undefined || data.mobile !== undefined, {
+  gender: z.enum(['female', 'male', 'non_binary', 'prefer_not_to_say']).optional(),
+  dateOfBirth: z.string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .refine(value => {
+      const date = new Date(`${value}T00:00:00.000Z`);
+      return !Number.isNaN(date.getTime())
+        && date.toISOString().slice(0, 10) === value
+        && value <= new Date().toISOString().slice(0, 10);
+    }, 'Date of birth must be a valid date in the past')
+    .optional(),
+}).refine(data => data.name !== undefined || data.mobile !== undefined || data.gender !== undefined || data.dateOfBirth !== undefined, {
   message: 'At least one profile field is required',
 });
 

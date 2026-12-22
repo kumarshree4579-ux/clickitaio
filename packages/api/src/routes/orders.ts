@@ -7,12 +7,14 @@ import { Product } from '../models/product';
 import { StockMovement } from '../models/stockMovement';
 import { Coupon } from '../models/coupon';
 import { Cart } from '../models/cart';
+import { User } from '../models/user';
 import { requireAuth, requireRole, AuthedRequest } from '../middleware/auth';
-import { sendOrderStatusEmail } from '../utils/mailer';
+import { sendOrderConfirmationEmail, sendOrderCompletedEmail } from '../utils/mailer';
+import { sendOrderConfirmedSms, sendOutForDeliverySms, sendOrderDeliveredSms } from '../utils/sms';
 import { validate, OrderEditSchema, OrderSchema } from '../utils/validation';
 import { StoreSettings } from '../models/storeSettings';
 import { sse } from '../services/sse';
-import { sendNewOrderPush } from '../services/webPush';
+import { sendNewOrderPush, sendCustomerPush } from '../services/webPush';
 
 const router = Router();
 
@@ -30,9 +32,18 @@ function getRazorpay() {
   return new Razorpay({ key_id: process.env.RAZORPAY_KEY_ID || '', key_secret: process.env.RAZORPAY_KEY_SECRET || '' });
 }
 
+async function getCustomer(userId: any) {
+  return User.findById(userId).select('name email mobile').lean();
+}
+
+// ── POST / — Create order ──────────────────────────────────────────────────
 router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, res: Response) => {
   try {
     const { items, address, paymentMethod, couponCode, notes, deliveryLocation } = req.body;
+    const settings = await StoreSettings.findOne();
+    if (paymentMethod === 'razorpay' && settings?.isOnlinePaymentEnabled === false) {
+      return res.status(409).json({ error: 'Online payments are currently unavailable. Please choose another payment method.' });
+    }
 
     const orderItems = [];
     let subtotal = 0;
@@ -60,9 +71,6 @@ router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, 
     }
 
     const total = subtotal + shippingCharge - discount;
-
-    // Get estimated delivery time from settings 
-    const settings = await StoreSettings.findOne();
     const etaMinutes = settings?.estimatedDeliveryMinutes || 45;
     const estimatedDeliveryAt = new Date(Date.now() + etaMinutes * 60 * 1000);
 
@@ -76,7 +84,6 @@ router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, 
       statusHistory: [{ status: paymentMethod === 'cod' ? 'received' : 'pending', at: new Date() }],
     });
 
-    // For COD: deduct stock immediately. For Razorpay: deduct only after payment verified.
     if (paymentMethod === 'cod') {
       for (const item of items) {
         const prod = await Product.findById(item._id);
@@ -89,15 +96,16 @@ router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, 
       }
     }
 
-    // Clear the cart
     await Cart.findOneAndDelete({ user: req.user!.sub });
 
     if (paymentMethod === 'cod') {
-      // Broadcast new order to admins
       sse.broadcastToAdmins('new_order', order);
-      void sendNewOrderPush(order).catch(error => {
-        console.error(`Failed to send background notification for order ${order.orderNumber}:`, error);
-      });
+      void sendNewOrderPush(order).catch(err => console.error(`Push failed for ${order.orderNumber}:`, err));
+
+      // Confirmation SMS + email
+      const customer = await getCustomer(req.user!.sub);
+      if (customer?.mobile) void sendOrderConfirmedSms(customer.mobile, 'Clickit').catch(() => {});
+      if (customer?.email) void sendOrderConfirmationEmail(customer.email, order).catch(() => {});
     }
 
     if (paymentMethod === 'razorpay') {
@@ -113,26 +121,23 @@ router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, 
   }
 });
 
+// ── POST /verify-payment ───────────────────────────────────────────────────
 router.post('/verify-payment', requireAuth, async (req: AuthedRequest, res: Response) => {
   try {
     const { orderId, razorpayOrderId, razorpayPaymentId, razorpaySignature } = req.body;
     const secret = process.env.RAZORPAY_KEY_SECRET || '';
     const expectedSig = crypto.createHmac('sha256', secret).update(`${razorpayOrderId}|${razorpayPaymentId}`).digest('hex');
     if (expectedSig !== razorpaySignature) return res.status(400).json({ error: "We couldn't verify your payment. Please try again or contact support if your account was charged." });
+
     const order = await Order.findByIdAndUpdate(orderId, {
       paymentStatus: 'paid', status: 'confirmed', razorpayPaymentId,
       $push: { statusHistory: { status: 'confirmed', at: new Date(), note: 'Payment received' } },
-    }, { new: true }).populate('customer', 'email');
+    }, { new: true });
 
     if (order) {
-      // Broadcast new order to admins now that payment is confirmed
       sse.broadcastToAdmins('new_order', order);
-      void sendNewOrderPush(order).catch(error => {
-        console.error(`Failed to send background notification for order ${order.orderNumber}:`, error);
-      });
-    }
-    // Deduct stock now that payment is confirmed
-    if (order) {
+      void sendNewOrderPush(order).catch(err => console.error(`Push failed for ${order.orderNumber}:`, err));
+
       for (const item of order.items) {
         const prod = await Product.findById(item.product);
         if (prod) {
@@ -142,7 +147,12 @@ router.post('/verify-payment', requireAuth, async (req: AuthedRequest, res: Resp
           await StockMovement.create({ product: item.product, type: 'sale', qty: -item.qty, before, after, reference: order.orderNumber, createdBy: order.customer });
         }
       }
+
+      const customer = await getCustomer(order.customer);
+      if (customer?.mobile) void sendOrderConfirmedSms(customer.mobile, 'Clickit').catch(() => {});
+      if (customer?.email) void sendOrderConfirmationEmail(customer.email, order).catch(() => {});
     }
+
     return res.json({ success: true, order });
   } catch (error) {
     console.error('Failed to verify order payment:', error);
@@ -150,6 +160,7 @@ router.post('/verify-payment', requireAuth, async (req: AuthedRequest, res: Resp
   }
 });
 
+// ── GET / ──────────────────────────────────────────────────────────────────
 router.get('/', requireAuth, async (req: AuthedRequest, res: Response) => {
   const { page = '1', limit = '10', status } = req.query as any;
   const skip = (parseInt(page) - 1) * parseInt(limit);
@@ -165,15 +176,16 @@ router.get('/', requireAuth, async (req: AuthedRequest, res: Response) => {
     }
   }
   const [items, total] = await Promise.all([
-    Order.find(filter).sort({ createdAt: -1 }).skip(skip).limit(parseInt(limit)).populate('customer', 'name email'),
+    Order.find(filter).sort({ createdAt: -1 }).skip(skip).limit(parseInt(limit)).populate('customer', 'name email mobile'),
     Order.countDocuments(filter),
   ]);
   return res.json({ items, total });
 });
 
+// ── GET /:id ───────────────────────────────────────────────────────────────
 router.get('/:id', requireAuth, async (req: AuthedRequest, res: Response) => {
   const order = await Order.findById(req.params.id)
-    .populate('customer', 'name email')
+    .populate('customer', 'name email mobile')
     .populate('items.product', 'name slug')
     .populate('editHistory.editedBy', 'name email')
     .populate('statusHistory.changedBy', 'name email');
@@ -185,6 +197,7 @@ router.get('/:id', requireAuth, async (req: AuthedRequest, res: Response) => {
   return res.json(order);
 });
 
+// ── PUT /:id — Edit order ──────────────────────────────────────────────────
 router.put('/:id', requireAuth, requireRole('super_admin', 'order_manager'), validate(OrderEditSchema), async (req: AuthedRequest, res: Response) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(404).json({ error: 'Order not found.' });
   let session: ClientSession | null = null;
@@ -228,99 +241,49 @@ router.put('/:id', requireAuth, requireRole('super_admin', 'order_manager'), val
       const updatedItems = editInput.items.map(item => {
         const previousItem = oldItemsByProduct.get(item.productId);
         if (previousItem) {
-          return {
-            product: new Types.ObjectId(item.productId),
-            name: previousItem.name,
-            sku: previousItem.sku,
-            image: previousItem.image,
-            price: previousItem.price,
-            mrp: previousItem.mrp,
-            qty: item.qty,
-          };
+          return { product: new Types.ObjectId(item.productId), name: previousItem.name, sku: previousItem.sku, image: previousItem.image, price: previousItem.price, mrp: previousItem.mrp, qty: item.qty };
         }
         const product = newProductsById.get(item.productId)!;
-        return {
-          product: product._id,
-          name: product.name,
-          sku: product.sku,
-          image: product.images?.[0]?.url,
-          price: product.sellingPrice,
-          mrp: product.mrp,
-          qty: item.qty,
-        };
+        return { product: product._id, name: product.name, sku: product.sku, image: product.images?.[0]?.url, price: product.sellingPrice, mrp: product.mrp, qty: item.qty };
       });
 
-      const subtotal = itemsChanged
-        ? Math.round(updatedItems.reduce((sum, item) => sum + item.price * item.qty, 0) * 100) / 100
-        : order.subtotal;
+      const subtotal = itemsChanged ? Math.round(updatedItems.reduce((sum, item) => sum + item.price * item.qty, 0) * 100) / 100 : order.subtotal;
       const shippingCharge = itemsChanged ? (subtotal >= 500 ? 0 : 49) : order.shippingCharge;
       let discount = order.discount;
       if (itemsChanged) {
-        const coupon = order.couponCode
-          ? await Coupon.findOne({ code: order.couponCode }).session(session)
-          : null;
+        const coupon = order.couponCode ? await Coupon.findOne({ code: order.couponCode }).session(session) : null;
         if (coupon) {
-          if (subtotal < coupon.minOrderAmount) {
-            discount = 0;
-          } else if (coupon.type === 'flat') {
-            discount = coupon.value;
-          } else if (coupon.type === 'percentage') {
+          if (subtotal < coupon.minOrderAmount) discount = 0;
+          else if (coupon.type === 'flat') discount = coupon.value;
+          else if (coupon.type === 'percentage') {
             discount = Math.round((subtotal * coupon.value) / 100);
             if (coupon.maxDiscount) discount = Math.min(discount, coupon.maxDiscount);
-          } else {
-            discount = shippingCharge;
-          }
+          } else discount = shippingCharge;
         }
         discount = Math.min(Math.max(0, discount || 0), subtotal + shippingCharge);
       }
-      const total = itemsChanged
-        ? Math.round((subtotal + shippingCharge - discount) * 100) / 100
-        : order.total;
+      const total = itemsChanged ? Math.round((subtotal + shippingCharge - discount) * 100) / 100 : order.total;
       const totalChanged = Math.round(total * 100) !== Math.round(order.total * 100);
-      if (
-        totalChanged
-        && (order.paymentStatus === 'paid' || (order.paymentMethod === 'razorpay' && Boolean(order.razorpayOrderId)))
-      ) {
+      if (totalChanged && (order.paymentStatus === 'paid' || (order.paymentMethod === 'razorpay' && Boolean(order.razorpayOrderId)))) {
         throw new OrderEditError(409, 'This order total cannot change after payment or payment checkout has started.');
       }
 
       const oldAddress = JSON.parse(JSON.stringify(order.address));
-      const address = {
-        ...editInput.address,
-        line2: editInput.address.line2?.trim() || undefined,
-      };
+      const address = { ...editInput.address, line2: editInput.address.line2?.trim() || undefined };
       const addressChanged = JSON.stringify(oldAddress) !== JSON.stringify(address);
       if (addressChanged && ['assigned_delivery', 'shipped', 'out_for_delivery', 'delivered', 'completed'].includes(order.status)) {
         throw new OrderEditError(409, 'Delivery address cannot be changed after the order is assigned for delivery.');
       }
+
       const oldNotes = order.notes || '';
       const notes = editInput.notes?.trim() || undefined;
-      const oldItems = order.items.map(item => ({
-        productId: String(item.product),
-        name: item.name,
-        sku: item.sku,
-        price: item.price,
-        mrp: item.mrp,
-        qty: item.qty,
-      }));
-      const newItems = updatedItems.map(item => ({
-        productId: String(item.product),
-        name: item.name,
-        sku: item.sku,
-        price: item.price,
-        mrp: item.mrp,
-        qty: item.qty,
-      }));
       const changes: { field: string; oldValue: unknown; newValue: unknown }[] = [];
+      const oldItems = order.items.map(item => ({ productId: String(item.product), name: item.name, sku: item.sku, price: item.price, mrp: item.mrp, qty: item.qty }));
+      const newItems = updatedItems.map(item => ({ productId: String(item.product), name: item.name, sku: item.sku, price: item.price, mrp: item.mrp, qty: item.qty }));
       if (JSON.stringify(oldItems) !== JSON.stringify(newItems)) changes.push({ field: 'items', oldValue: oldItems, newValue: newItems });
       if (addressChanged) changes.push({ field: 'address', oldValue: oldAddress, newValue: address });
       if (oldNotes !== (notes || '')) changes.push({ field: 'notes', oldValue: oldNotes, newValue: notes || '' });
-      for (const [field, before, after] of [
-        ['subtotal', order.subtotal, subtotal],
-        ['shippingCharge', order.shippingCharge, shippingCharge],
-        ['discount', order.discount, discount],
-        ['total', order.total, total],
-      ] as const) {
+      for (const [field, before, after] of [['subtotal', order.subtotal, subtotal], ['shippingCharge', order.shippingCharge, shippingCharge], ['discount', order.discount, discount], ['total', order.total, total]] as const) {
         if (before !== after) changes.push({ field, oldValue: before, newValue: after });
       }
       if (!changes.length) throw new OrderEditError(400, 'No order changes to save.');
@@ -331,25 +294,13 @@ router.put('/:id', requireAuth, requireRole('super_admin', 'order_manager'), val
         for (const productId of allProductIds) {
           const delta = (oldQuantities.get(productId) || 0) - (newItemsByProduct.get(productId)?.qty || 0);
           if (!delta) continue;
-
           const product = await Product.findOneAndUpdate(
             { _id: productId, ...(delta < 0 ? { stock: { $gte: -delta } } : {}) },
             { $inc: { stock: delta } },
             { new: true, session },
           );
-          if (!product) {
-            throw new OrderEditError(409, `Insufficient stock to update ${updatedItems.find(item => String(item.product) === productId)?.name || 'an order item'}.`);
-          }
-          stockMovements.push({
-            product: product._id,
-            type: 'adjustment' as const,
-            qty: delta,
-            before: product.stock - delta,
-            after: product.stock,
-            reference: order.orderNumber,
-            note: 'Order items edited',
-            createdBy: req.user!.sub,
-          });
+          if (!product) throw new OrderEditError(409, `Insufficient stock to update ${updatedItems.find(item => String(item.product) === productId)?.name || 'an order item'}.`);
+          stockMovements.push({ product: product._id, type: 'adjustment' as const, qty: delta, before: product.stock - delta, after: product.stock, reference: order.orderNumber, note: 'Order items edited', createdBy: req.user!.sub });
         }
         if (stockMovements.length) await StockMovement.create(stockMovements, { session });
       }
@@ -361,18 +312,14 @@ router.put('/:id', requireAuth, requireRole('super_admin', 'order_manager'), val
       order.shippingCharge = shippingCharge;
       order.discount = discount;
       order.total = total;
-      order.editHistory.push({
-        editedBy: new Types.ObjectId(req.user!.sub),
-        editedAt: new Date(),
-        changes,
-      });
+      order.editHistory.push({ editedBy: new Types.ObjectId(req.user!.sub), editedAt: new Date(), changes });
       await order.save({ session });
       transactionResult.order = order;
     });
 
     const updatedOrder = transactionResult.order;
     if (!updatedOrder) throw new Error('The order edit transaction did not return an updated order.');
-    await updatedOrder.populate('customer', 'name email');
+    await updatedOrder.populate('customer', 'name email mobile');
     await updatedOrder.populate('items.product', 'name slug');
     await updatedOrder.populate('editHistory.editedBy', 'name email');
     await updatedOrder.populate('statusHistory.changedBy', 'name email');
@@ -386,41 +333,21 @@ router.put('/:id', requireAuth, requireRole('super_admin', 'order_manager'), val
   }
 });
 
+// ── PUT /:id/collect-cash ──────────────────────────────────────────────────
 router.put('/:id/collect-cash', requireAuth, requireRole('super_admin', 'order_manager'), async (req: AuthedRequest, res: Response) => {
   if (!Types.ObjectId.isValid(req.params.id)) return res.status(404).json({ error: 'Order not found.' });
   try {
     const order = await Order.findById(req.params.id);
     if (!order) return res.status(404).json({ error: 'Order not found.' });
     if (order.paymentMethod !== 'cod') return res.status(400).json({ error: 'Cash collection is only available for cash-on-delivery orders.' });
-    if (['cancelled', 'returned', 'refunded', 'abandoned'].includes(order.status)) {
-      return res.status(409).json({ error: 'Cash cannot be collected for this order status.' });
-    }
+    if (['cancelled', 'returned', 'refunded', 'abandoned'].includes(order.status)) return res.status(409).json({ error: 'Cash cannot be collected for this order status.' });
     if (order.paymentStatus !== 'pending') return res.status(409).json({ error: 'This order payment has already been updated.' });
 
     const updatedOrder = await Order.findOneAndUpdate(
-      {
-        _id: order._id,
-        paymentMethod: 'cod',
-        paymentStatus: 'pending',
-        total: order.total,
-        status: { $nin: ['cancelled', 'returned', 'refunded', 'abandoned'] },
-      },
-      {
-        $set: { paymentStatus: 'paid' },
-        $push: {
-          editHistory: {
-            editedBy: new Types.ObjectId(req.user!.sub),
-            editedAt: new Date(),
-            note: `Cash collected: ₹${order.total}`,
-            changes: [{ field: 'paymentStatus', oldValue: 'pending', newValue: 'paid' }],
-          },
-        },
-      },
+      { _id: order._id, paymentMethod: 'cod', paymentStatus: 'pending', total: order.total, status: { $nin: ['cancelled', 'returned', 'refunded', 'abandoned'] } },
+      { $set: { paymentStatus: 'paid' }, $push: { editHistory: { editedBy: new Types.ObjectId(req.user!.sub), editedAt: new Date(), note: `Cash collected: ₹${order.total}`, changes: [{ field: 'paymentStatus', oldValue: 'pending', newValue: 'paid' }] } } },
       { new: true },
-    )
-      .populate('customer', 'name email')
-      .populate('editHistory.editedBy', 'name email')
-      .populate('statusHistory.changedBy', 'name email');
+    ).populate('customer', 'name email mobile').populate('editHistory.editedBy', 'name email').populate('statusHistory.changedBy', 'name email');
     if (!updatedOrder) return res.status(409).json({ error: 'The order changed while recording cash collection. Refresh and try again.' });
     return res.json(updatedOrder);
   } catch (error) {
@@ -429,30 +356,67 @@ router.put('/:id/collect-cash', requireAuth, requireRole('super_admin', 'order_m
   }
 });
 
+// ── PUT /:id/status ────────────────────────────────────────────────────────
 router.put('/:id/status', requireAuth, requireRole('super_admin', 'order_manager'), async (req: AuthedRequest, res: Response) => {
-  const { status, note } = req.body;
+  const { status, note, etaMinutes } = req.body;
   const validStatuses = ['pending', 'received', 'confirmed', 'accepted', 'processing', 'packing', 'packed', 'assigned_delivery', 'shipped', 'out_for_delivery', 'delivered', 'completed', 'cancelled', 'returned', 'refunded', 'abandoned'];
   if (!validStatuses.includes(status)) return res.status(400).json({ error: 'Invalid status' });
-  const order = await Order.findByIdAndUpdate(req.params.id, {
-    status, $push: { statusHistory: { status, at: new Date(), note, changedBy: req.user!.sub } },
-  }, { new: true })
-    .populate('customer', 'name email')
+
+  // For out_for_delivery, etaMinutes is required
+  if (status === 'out_for_delivery' && (!etaMinutes || isNaN(Number(etaMinutes)))) {
+    return res.status(400).json({ error: 'ETA (minutes) is required when marking out for delivery.' });
+  }
+
+  const estimatedDeliveryAt = status === 'out_for_delivery'
+    ? new Date(Date.now() + Number(etaMinutes) * 60 * 1000)
+    : undefined;
+
+  const updatePayload: any = {
+    status,
+    $push: { statusHistory: { status, at: new Date(), note, changedBy: req.user!.sub } },
+  };
+  if (estimatedDeliveryAt) {
+    updatePayload.estimatedDeliveryAt = estimatedDeliveryAt;
+    updatePayload.estimatedDeliveryMinutes = Number(etaMinutes);
+  }
+
+  const order = await Order.findByIdAndUpdate(req.params.id, updatePayload, { new: true })
+    .populate('customer', 'name email mobile')
     .populate('statusHistory.changedBy', 'name email')
     .populate('editHistory.editedBy', 'name email');
   if (!order) return res.status(404).json({ error: 'Not found' });
+
   const customer = order.customer as any;
-  if (customer?.email && ['cancelled', 'completed'].includes(status)) {
-    void sendOrderStatusEmail(customer.email, order.orderNumber, status).catch(error => {
-      console.error(`Failed to send final-status email for order ${order.orderNumber}:`, error);
-    });
+  const customerId = customer?._id?.toString() || order.customer.toString();
+
+  // Broadcast SSE to customer
+  sse.broadcastToCustomer(customerId, 'order_status_update', order);
+
+  // out_for_delivery — push notification to customer with ETA
+  if (status === 'out_for_delivery') {
+    const etaLabel = Number(etaMinutes) >= 60
+      ? `${Math.round(Number(etaMinutes) / 60)} hr`
+      : `${etaMinutes} min`;
+    void sendCustomerPush(customerId, {
+      title: '🛵 Out for Delivery!',
+      body: `Your order #${order.orderNumber} is on the way. ETA: ${etaLabel}.`,
+      data: { orderId: order._id.toString(), status: 'out_for_delivery' },
+    }).catch(() => {});
+    if (customer?.mobile) {
+      void sendOutForDeliverySms(customer.mobile, order.orderNumber, 'our delivery partner').catch(() => {});
+    }
   }
 
-  // Broadcast status update to the customer
-  sse.broadcastToCustomer((order.customer as any)?._id?.toString() || order.customer.toString(), 'order_status_update', order);
+  // completed — send SMS + full bill email
+  if (status === 'completed') {
+    if (customer?.mobile) void sendOrderDeliveredSms(customer.mobile, order.orderNumber).catch(() => {});
+    if (customer?.email) void sendOrderCompletedEmail(customer.email, order).catch(() => {});
+  }
 
   return res.json(order);
 });
 
+// ── PUT /:id/cancel — Customer cancel ─────────────────────────────────────
 router.put('/:id/cancel', requireAuth, async (req: AuthedRequest, res: Response) => {
   const order = await Order.findById(req.params.id);
   if (!order) return res.status(404).json({ error: 'Not found' });

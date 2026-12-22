@@ -5,6 +5,7 @@ import { OTP } from '../models/otp';
 import { User } from '../models/user';
 import { Session } from '../models/session';
 import { sendOtpEmail } from '../utils/mailer';
+import { sendOtpSms, sendWelcomeSms, sendAccountUpdatedSms } from '../utils/sms';
 import { signAccessToken, signRefreshToken, verifyRefreshToken } from '../utils/jwt';
 import { validate, LoginSchema, OtpRequestSchema, OtpVerifySchema, ProfileUpdateSchema } from '../utils/validation';
 import { requireAuth, requireRole, AuthedRequest } from '../middleware/auth';
@@ -42,7 +43,7 @@ router.post('/request-otp', otpLimiter, validate(OtpRequestSchema), async (req: 
 
 // POST /auth/verify-otp
 router.post('/verify-otp', otpLimiter, validate(OtpVerifySchema), async (req: Request, res: Response) => {
-  const { email, mobile, otp, name } = req.body;
+  const { email, mobile, otp, name, gender, dateOfBirth } = req.body;
   
   let record;
   let user;
@@ -53,22 +54,29 @@ router.post('/verify-otp', otpLimiter, validate(OtpVerifySchema), async (req: Re
     if (!record) return res.status(400).json({ error: 'Your verification code has expired. Request a new code and try again.' });
     const match = await bcrypt.compare(String(otp), record.hashedOtp);
     if (!match) return res.status(400).json({ error: 'That verification code is incorrect. Check it and try again.' });
+    user = await User.findOne({ email: normalizedEmail });
+    if (!user && (!name?.trim() || !gender || !dateOfBirth)) {
+      return res.status(400).json({ error: 'Name, gender, and date of birth are required to create an account.' });
+    }
     record.used = true;
     await record.save();
-    
-    user = await User.findOne({ email: normalizedEmail });
-    if (!user) user = await User.create({ email: normalizedEmail, name: name?.trim() || undefined });
+    if (!user) user = await User.create({ email: normalizedEmail, name: name.trim(), gender, dateOfBirth });
   } else if (mobile) {
     const normalizedMobile = mobile.trim();
     record = await OTP.findOne({ mobile: normalizedMobile, used: false, expiresAt: { $gt: new Date() } }).sort({ createdAt: -1 });
     if (!record) return res.status(400).json({ error: 'Your verification code has expired. Request a new code and try again.' });
     const match = await bcrypt.compare(String(otp), record.hashedOtp);
     if (!match) return res.status(400).json({ error: 'That verification code is incorrect. Check it and try again.' });
-    record.used = true;
-    await record.save();
-    
     user = await User.findOne({ mobile: normalizedMobile });
-    if (!user) user = await User.create({ mobile: normalizedMobile, name: name?.trim() || undefined });
+    if (!user && (!name?.trim() || !gender || !dateOfBirth)) {
+      return res.status(400).json({ error: 'Name, gender, and date of birth are required to create an account.' });
+    }
+    record.used = true;
+    if (!user) {
+      user = await User.create({ mobile: normalizedMobile, name: name.trim(), gender, dateOfBirth });
+      void sendWelcomeSms(normalizedMobile, 'Clickit').catch(() => {});
+    }
+    await record.save();
   }
 
   if (!user) return res.status(400).json({ error: "We couldn't create your account. Please try again." });
@@ -83,7 +91,7 @@ router.post('/verify-otp', otpLimiter, validate(OtpVerifySchema), async (req: Re
     expiresAt: new Date(Date.now() + SESSION_TTL)
   });
 
-  return res.json({ accessToken, refreshToken, user: { id: user._id, email: user.email, role: user.role, name: user.name, mobile: user.mobile } });
+  return res.json({ accessToken, refreshToken, user: { id: user._id, email: user.email, role: user.role, name: user.name, mobile: user.mobile, gender: user.gender, dateOfBirth: user.dateOfBirth } });
 });
 
 // POST /auth/login
@@ -105,7 +113,7 @@ router.post('/login', loginLimiter, validate(LoginSchema), async (req: Request, 
     expiresAt: new Date(Date.now() + SESSION_TTL)
   });
 
-  return res.json({ accessToken, refreshToken, user: { id: user._id, email: user.email, role: user.role, name: user.name, mobile: user.mobile } });
+  return res.json({ accessToken, refreshToken, user: { id: user._id, email: user.email, role: user.role, name: user.name, mobile: user.mobile, gender: user.gender, dateOfBirth: user.dateOfBirth } });
 });
 
 // POST /auth/refresh — exchange refresh token for new access token
@@ -131,15 +139,15 @@ router.post('/refresh', async (req: Request, res: Response) => {
 
 // GET /auth/me — get current user from token
 router.get('/me', requireAuth, async (req: AuthedRequest, res: Response) => {
-  const user = await User.findById(req.user!.sub).select('name email mobile role isActive');
+  const user = await User.findById(req.user!.sub).select('name email mobile gender dateOfBirth role isActive');
   if (!user || !user.isActive) return res.status(401).json({ error: 'Unauthorized' });
-  return res.json({ id: user._id, name: user.name, email: user.email, mobile: user.mobile, role: user.role });
+  return res.json({ id: user._id, name: user.name, email: user.email, mobile: user.mobile, gender: user.gender, dateOfBirth: user.dateOfBirth, role: user.role });
 });
 
 // PUT /auth/me — update current user profile
 router.put('/me', requireAuth, validate(ProfileUpdateSchema), async (req: AuthedRequest, res: Response) => {
   try {
-    const { name, mobile } = req.body;
+    const { name, mobile, gender, dateOfBirth } = req.body;
     if (mobile) {
       const existingUser = await User.findOne({ mobile, _id: { $ne: req.user!.sub } }).select('_id').lean();
       if (existingUser) return res.status(409).json({ error: 'This mobile number is already linked to another account.' });
@@ -148,10 +156,15 @@ router.put('/me', requireAuth, validate(ProfileUpdateSchema), async (req: Authed
       $set: {
         ...(name !== undefined && { name }),
         ...(mobile !== undefined && { mobile }),
+        ...(gender !== undefined && { gender }),
+        ...(dateOfBirth !== undefined && { dateOfBirth }),
       }
-    }, { new: true, runValidators: true }).select('name email mobile role isActive');
+    }, { new: true, runValidators: true }).select('name email mobile gender dateOfBirth role isActive');
     if (!user || !user.isActive) return res.status(401).json({ error: 'Unauthorized' });
-    return res.json({ id: user._id, name: user.name, email: user.email, mobile: user.mobile, role: user.role });
+    // SMS account update notification
+    const mobileToNotify = mobile || user.mobile;
+    if (mobileToNotify) void sendAccountUpdatedSms(mobileToNotify).catch(() => {});
+    return res.json({ id: user._id, name: user.name, email: user.email, mobile: user.mobile, gender: user.gender, dateOfBirth: user.dateOfBirth, role: user.role });
   } catch (error) {
     if (typeof error === 'object' && error !== null && 'code' in error && error.code === 11000) {
       return res.status(409).json({ error: 'This mobile number is already linked to another account.' });

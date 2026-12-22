@@ -14,6 +14,7 @@ export interface IStoreSettings extends Document {
   deliveryMessage: string;
   unserviceableMessage: string;
   isDeliveryEnabled: boolean;
+  isOnlinePaymentEnabled: boolean;
   maintenanceMode: boolean;
   maintenanceMessage: string;
   minOrderAmount: number;
@@ -41,6 +42,7 @@ const StoreSettingsSchema = new Schema<IStoreSettings>({
   deliveryMessage: { type: String, default: 'Delivery in {time}' },
   unserviceableMessage: { type: String, default: 'Sorry, we do not deliver to your area yet.' },
   isDeliveryEnabled: { type: Boolean, default: true },
+  isOnlinePaymentEnabled: { type: Boolean, default: true },
   maintenanceMode: { type: Boolean, default: false },
   maintenanceMessage: { type: String, default: 'We are temporarily unavailable while we make improvements. Please check back soon.' },
   minOrderAmount: { type: Number, default: 0 },

@@ -48,7 +48,7 @@ export default function NotificationsPage() {
     <div className="max-w-2xl mx-auto py-8 px-4">
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-gray-900">Push Notifications</h1>
-        <p className="text-gray-500 mt-2">Send real-time native push notifications to all connected Web and APK devices.</p>
+        <p className="text-gray-500 mt-2">Send notifications to active web sessions, opted-in web browsers (including in the background), and APK devices.</p>
       </div>
 
       {success && (

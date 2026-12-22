@@ -4,10 +4,18 @@ import { requireAuth, requireRole, optionalAuth, AuthedRequest } from '../middle
 import { sse } from '../services/sse';
 import { Expo } from 'expo-server-sdk';
 import { WebPushSubscription } from '../models/webPushSubscription';
-import { getWebPushPublicKey } from '../services/webPush';
+import { getWebPushPublicKey, sendMarketingWebPush } from '../services/webPush';
+import rateLimit from 'express-rate-limit';
 
 const router = Router();
 const expo = new Expo();
+const webPushSubscriptionLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  message: { error: 'Too many notification subscriptions. Try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
 
 router.get('/web-push-public-key', (_req: Request, res: Response) => {
   try {
@@ -18,7 +26,7 @@ router.get('/web-push-public-key', (_req: Request, res: Response) => {
   }
 });
 
-router.post('/web-push-subscription', requireAuth, requireRole('super_admin', 'order_manager'), async (req: AuthedRequest, res: Response) => {
+router.post('/web-push-subscription', webPushSubscriptionLimiter, optionalAuth, async (req: AuthedRequest, res: Response) => {
   const { endpoint, keys } = req.body || {};
   if (
     typeof endpoint !== 'string'
@@ -34,7 +42,7 @@ router.post('/web-push-subscription', requireAuth, requireRole('super_admin', 'o
       { endpoint },
       {
         $set: {
-          userId: req.user!.sub,
+          ...(req.user ? { userId: req.user.sub } : {}),
           endpoint,
           keys: { p256dh: keys.p256dh, auth: keys.auth },
           userAgent: req.get('user-agent') || '',
@@ -99,8 +107,10 @@ router.post('/broadcast', requireAuth, requireRole('super_admin', 'order_manager
   }
 
   try {
+    const tag = `marketing-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
     // 1. Broadcast via SSE (for active web visitors)
-    sse.broadcastToAll('marketing', { title, message, at: new Date() });
+    sse.broadcastToAll('marketing', { title, message, tag, at: new Date() });
 
     // 2. Broadcast via Expo Push API (for APK installations)
     const devices = await DeviceToken.find();
@@ -126,7 +136,19 @@ router.post('/broadcast', requireAuth, requireRole('super_admin', 'order_manager
       }
     }
 
-    return res.json({ success: true, message: `Broadcast sent via SSE and ${messages.length} Expo push notifications.` });
+    let webPushResult: { sent: number; failed: number; error?: string } = { sent: 0, failed: 0 };
+    try {
+      webPushResult = await sendMarketingWebPush(title, message, tag);
+    } catch (error) {
+      console.error('Failed to send marketing web push:', error);
+      webPushResult.error = 'Background web push failed. Check the server Web Push configuration.';
+    }
+
+    return res.json({
+      success: true,
+      message: `Broadcast sent to active web sessions, ${webPushResult.sent} web push subscriptions, and ${messages.length} Expo push notifications.${webPushResult.error ? ` ${webPushResult.error}` : ''}`,
+      webPush: webPushResult,
+    });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

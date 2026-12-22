@@ -10,6 +10,8 @@ export default function AccountPage() {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
+  const [gender, setGender] = useState('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -23,6 +25,24 @@ export default function AccountPage() {
     setUser(parsed);
     setName(parsed.name || '');
     setMobile(parsed.mobile || '');
+    setGender(parsed.gender || '');
+    setDateOfBirth(parsed.dateOfBirth || '');
+
+    void apiFetch('/auth/me')
+      .then(async response => {
+        const profile = await response.json();
+        if (!response.ok) throw new Error(profile.error || 'Could not load your profile.');
+        setUser(profile);
+        setName(profile.name || '');
+        setMobile(profile.mobile || '');
+        setGender(profile.gender || '');
+        setDateOfBirth(profile.dateOfBirth || '');
+        localStorage.setItem('user', JSON.stringify(profile));
+      })
+      .catch(profileError => {
+        console.error('Could not refresh customer profile:', profileError);
+        setError(profileError instanceof Error ? profileError.message : 'Could not load your profile.');
+      });
   }, [router]);
 
   async function saveProfile() {
@@ -32,7 +52,7 @@ export default function AccountPage() {
       const res = await apiFetch('/auth/me', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, mobile }),
+        body: JSON.stringify({ name, mobile, gender: gender || undefined, dateOfBirth: dateOfBirth || undefined }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "We couldn't update your profile. Please try again.");
@@ -101,6 +121,7 @@ export default function AccountPage() {
         </div>
 
         <div className="p-3 sm:p-4">
+          {error && !editing && <div role="alert" className="mb-3 rounded-lg border border-red-100 bg-red-50 p-3 text-xs font-medium text-red-700">{error}</div>}
           {/* Profile Card Area */}
           {!editing ? (
             <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-4">
@@ -111,6 +132,16 @@ export default function AccountPage() {
                 <h2 className="text-[16px] font-bold text-gray-900 truncate">{user.name || 'Customer'}</h2>
                 <p className="text-gray-500 text-[13px] font-medium truncate mt-0.5">{user.email}</p>
                 {user.mobile && <p className="text-primary-dark text-[12px] mt-1.5 font-semibold bg-primary-light inline-block px-2 py-0.5 rounded-md">{user.mobile}</p>}
+                <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                  <div>
+                    <p className="text-gray-400">Gender</p>
+                    <p className="mt-0.5 font-semibold text-gray-700">{user.gender ? ({ female: 'Female', male: 'Male', non_binary: 'Non-binary', prefer_not_to_say: 'Prefer not to say' } as Record<string, string>)[user.gender] || 'Not provided' : 'Not provided'}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-400">Date of birth</p>
+                    <p className="mt-0.5 font-semibold text-gray-700">{user.dateOfBirth ? new Date(`${user.dateOfBirth}T00:00:00`).toLocaleDateString() : 'Not provided'}</p>
+                  </div>
+                </div>
               </div>
             </div>
           ) : (
@@ -118,19 +149,47 @@ export default function AccountPage() {
               <h3 className="font-bold text-gray-900 text-[15px]">Edit Profile</h3>
               {error && <div role="alert" className="text-red-700 text-xs font-medium bg-red-50 border border-red-100 p-3 rounded-lg">{error}</div>}
 
-              <div className="space-y-2.5">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <input
+                  aria-label="Full name"
                   placeholder="Full Name"
                   value={name}
                   onChange={e => setName(e.target.value)}
-                  className="w-full border border-gray-200 rounded-xl px-4 py-3 text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary-light focus:border-primary transition-all"
+                  className="w-full rounded-xl border border-gray-200 px-4 py-3 text-[15px] text-gray-900 transition-all focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-light sm:col-span-2"
                 />
                 <input
+                  aria-label="Mobile number"
                   placeholder="Mobile Number"
                   value={mobile}
                   onChange={e => setMobile(e.target.value)}
-                  className="w-full border border-gray-200 rounded-xl px-4 py-3 text-[15px] text-gray-900 focus:outline-none focus:ring-2 focus:ring-primary-light focus:border-primary transition-all"
+                  className="w-full rounded-xl border border-gray-200 px-4 py-3 text-[15px] text-gray-900 transition-all focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-light sm:col-span-2"
                 />
+                <div>
+                  <label htmlFor="profile-gender" className="mb-1.5 block text-xs font-semibold text-gray-600">Gender</label>
+                  <select
+                    id="profile-gender"
+                    value={gender}
+                    onChange={e => setGender(e.target.value)}
+                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-light"
+                  >
+                    <option value="">Prefer not to say</option>
+                    <option value="female">Female</option>
+                    <option value="male">Male</option>
+                    <option value="non_binary">Non-binary</option>
+                    <option value="prefer_not_to_say">Prefer not to say</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="profile-date-of-birth" className="mb-1.5 block text-xs font-semibold text-gray-600">Date of birth</label>
+                  <input
+                    id="profile-date-of-birth"
+                    type="date"
+                    value={dateOfBirth}
+                    onChange={e => setDateOfBirth(e.target.value)}
+                    max={new Date().toISOString().slice(0, 10)}
+                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-light"
+                  />
+                </div>
               </div>
 
               <div className="flex gap-2 pt-2">

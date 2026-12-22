@@ -4,8 +4,8 @@ import ProductCard from '../components/ProductCard';
 import HeroBanner from '../components/HeroBanner';
 import RecentlyViewed from '../components/RecentlyViewed';
 import InfiniteHomeCategories from '../components/InfiniteHomeCategories';
-
 import API from '../lib/api';
+import ReloadButton from '../components/ReloadButton';
 
 async function getData() {
   try {
@@ -14,7 +14,7 @@ async function getData() {
       fetch(`${API}/products?limit=8&status=active&featured=true`, { next: { revalidate: 60 }, signal }),
       fetch(`${API}/products?limit=8&status=active&newArrival=true`, { next: { revalidate: 60 }, signal }),
       fetch(`${API}/products?limit=4&status=active&bestSeller=true`, { next: { revalidate: 60 }, signal }),
-      fetch(`${API}/categories?limit=3&page=1&parent=null`, { next: { revalidate: 60 }, signal }),
+      fetch(`${API}/categories?limit=6&page=1&parent=null`, { next: { revalidate: 60 }, signal }),
     ]);
     const [featured, newArrivals, bestSellers, categories] = await Promise.all([
       featuredRes.json(), newRes.json(), bestRes.json(), catsRes.json(),
@@ -24,8 +24,6 @@ async function getData() {
       const fallback = await fetch(`${API}/products?limit=8&status=active`, { next: { revalidate: 60 }, signal }).then(r => r.json());
       featuredItems = fallback.items || [];
     }
-
-    // Batch-fetch review stats for all products in one request
     const allProducts = [...featuredItems, ...(newArrivals.items || []), ...(bestSellers.items || [])];
     const uniqueIds = [...new Set(allProducts.map((p: any) => p._id))].join(',');
     let ratingMap: Record<string, { avg: number; count: number }> = {};
@@ -38,15 +36,9 @@ async function getData() {
         }
       } catch {}
     }
-
     function withRatings(items: any[]) {
-      return items.map((p: any) => ({
-        ...p,
-        rating: ratingMap[p._id]?.avg,
-        reviewsCount: ratingMap[p._id]?.count,
-      }));
+      return items.map((p: any) => ({ ...p, rating: ratingMap[p._id]?.avg, reviewsCount: ratingMap[p._id]?.count }));
     }
-
     return {
       featured: withRatings(featuredItems),
       newArrivals: withRatings(newArrivals.items || []),
@@ -58,69 +50,91 @@ async function getData() {
   }
 }
 
-import ReloadButton from '../components/ReloadButton';
+function SectionHeader({ title, subtitle, href, linkLabel = 'View all' }: { title: string; subtitle?: string; href: string; linkLabel?: string }) {
+  return (
+    <div className="flex items-end justify-between mb-5 sm:mb-7">
+      <div>
+        <h2 className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight">{title}</h2>
+        {subtitle && <p className="text-gray-400 text-sm mt-1">{subtitle}</p>}
+      </div>
+      <Link href={href} className="hidden sm:flex items-center gap-1.5 text-sm font-semibold text-primary hover:text-primary-dark transition-colors shrink-0">
+        {linkLabel}
+        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+      </Link>
+      <Link href={href} className="sm:hidden text-xs font-semibold text-primary shrink-0">
+        {linkLabel} →
+      </Link>
+    </div>
+  );
+}
 
 export default async function HomePage() {
   const { featured, newArrivals, bestSellers, categories, failed } = await getData();
   const promoSeed = randomInt(1, 2147483647);
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col bg-gray-50">
       <main className="flex-1 pb-6 sm:pb-0">
 
-        {/* Hero Slider — managed from admin banners */}
+        {/* Hero */}
         <section>
           <HeroBanner />
         </section>
 
-        <div className="w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-8 sm:space-y-14 max-w-7xl">
+        {/* Trust bar — desktop only */}
+        <div className="hidden sm:block bg-white border-b border-gray-100">
+          <div className="max-w-7xl mx-auto px-6 lg:px-8">
+            <div className="grid grid-cols-4 divide-x divide-gray-100">
+              {[
+                { icon: '🚚', title: 'Free Delivery', sub: 'On orders above ₹500' },
+                { icon: '↩️', title: '7-Day Returns', sub: 'Hassle-free returns' },
+                { icon: '🔒', title: 'Secure Payments', sub: 'Razorpay & COD' },
+                { icon: '⚡', title: 'Fast Dispatch', sub: 'Same-day processing' },
+              ].map(t => (
+                <div key={t.title} className="flex items-center gap-3 px-6 py-4">
+                  <span className="text-2xl">{t.icon}</span>
+                  <div>
+                    <p className="text-sm font-bold text-gray-800">{t.title}</p>
+                    <p className="text-xs text-gray-400 mt-0.5">{t.sub}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-10 sm:space-y-16 max-w-7xl">
 
           {/* Categories */}
           {categories.length > 0 && (
             <section>
-              <div className="flex items-center justify-between mb-4 sm:mb-6">
-                <div>
-                  <h2 className="text-lg sm:text-2xl font-bold text-slate-900">Shop by Category</h2>
-                  <p className="text-slate-500 text-xs sm:text-sm mt-0.5 sm:mt-1">Browse our wide selection of categories</p>
-                </div>
-                <Link href="/products" className="text-xs sm:text-sm text-green-700 hover:text-green-800 font-medium flex items-center gap-1 shrink-0">
-                  View all <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
-                </Link>
-              </div>
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 sm:gap-3">
+              <SectionHeader title="Shop by Category" subtitle="Browse our wide selection" href="/categories" linkLabel="All categories" />
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 sm:gap-4">
                 {categories.map((c: any) => (
-                  <Link key={c._id} href={`/products?category=${c._id}`}
-                    className="group flex flex-col items-center gap-1.5 sm:gap-2 p-2 sm:p-3 bg-white rounded-2xl border border-slate-100 hover:border-green-200 hover:shadow-md transition-all">
-                    <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl overflow-hidden bg-slate-100 flex items-center justify-center">
+                  <Link key={c._id} href={`/categories?active=${c._id}`}
+                    className="group flex flex-col items-center gap-2 sm:gap-3 p-3 sm:p-4 bg-white rounded-2xl border border-gray-100 hover:border-primary/30 hover:shadow-md transition-all">
+                    <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl overflow-hidden bg-gray-50 flex items-center justify-center border border-gray-100 group-hover:scale-105 transition-transform duration-200">
                       {c.image ? (
-                        <img src={c.image} alt={c.name} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-200" />
+                        <img src={c.image} alt={c.name} className="w-full h-full object-cover" />
                       ) : (
-                        <svg className="w-6 h-6 sm:w-7 sm:h-7 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" /></svg>
+                        <span className="text-xl font-bold text-gray-300">{c.name.charAt(0)}</span>
                       )}
                     </div>
-                    <p className="text-[10px] sm:text-xs font-medium text-slate-700 text-center leading-tight">{c.name}</p>
+                    <p className="text-[10px] sm:text-xs font-semibold text-gray-700 text-center leading-tight">{c.name}</p>
                   </Link>
                 ))}
               </div>
             </section>
           )}
 
-          {/* Recently Viewed — personalised, from localStorage */}
+          {/* Recently Viewed */}
           <RecentlyViewed />
 
           {/* Best Sellers */}
           {bestSellers.length > 0 && (
             <section>
-              <div className="flex items-center justify-between mb-4 sm:mb-6">
-                <div>
-                  <h2 className="text-lg sm:text-2xl font-bold text-slate-900">Best Sellers</h2>
-                  <p className="text-slate-500 text-xs sm:text-sm mt-0.5 sm:mt-1">Our most popular products</p>
-                </div>
-                <Link href="/products?bestSeller=true" className="text-xs sm:text-sm text-green-700 hover:text-green-800 font-medium flex items-center gap-1 shrink-0">
-                  View all <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
-                </Link>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
+              <SectionHeader title="🔥 Best Sellers" subtitle="Our most popular products" href="/products?bestSeller=true" />
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-5">
                 {bestSellers.map((p: any) => <ProductCard key={p._id} product={p} />)}
               </div>
             </section>
@@ -129,16 +143,8 @@ export default async function HomePage() {
           {/* Featured Products */}
           {featured.length > 0 && (
             <section>
-              <div className="flex items-center justify-between mb-4 sm:mb-6">
-                <div>
-                  <h2 className="text-lg sm:text-2xl font-bold text-slate-900">Featured Products</h2>
-                  <p className="text-slate-500 text-xs sm:text-sm mt-0.5 sm:mt-1">Handpicked just for you</p>
-                </div>
-                <Link href="/products" className="text-xs sm:text-sm text-green-700 hover:text-green-800 font-medium flex items-center gap-1 shrink-0">
-                  View all <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
-                </Link>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
+              <SectionHeader title="Featured Products" subtitle="Handpicked just for you" href="/products" />
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
                 {featured.map((p: any) => <ProductCard key={p._id} product={p} />)}
               </div>
             </section>
@@ -147,16 +153,8 @@ export default async function HomePage() {
           {/* New Arrivals */}
           {newArrivals.length > 0 && (
             <section>
-              <div className="flex items-center justify-between mb-4 sm:mb-6">
-                <div>
-                  <h2 className="text-lg sm:text-2xl font-bold text-slate-900">New Arrivals</h2>
-                  <p className="text-slate-500 text-xs sm:text-sm mt-0.5 sm:mt-1">Fresh products just added</p>
-                </div>
-                <Link href="/products?newArrival=true" className="text-xs sm:text-sm text-green-700 hover:text-green-800 font-medium flex items-center gap-1 shrink-0">
-                  View all <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
-                </Link>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
+              <SectionHeader title="New Arrivals ✨" subtitle="Fresh products just added" href="/products?newArrival=true" />
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
                 {newArrivals.map((p: any) => <ProductCard key={p._id} product={p} />)}
               </div>
             </section>
@@ -168,11 +166,11 @@ export default async function HomePage() {
             </div>
           ) : featured.length === 0 && newArrivals.length === 0 && (
             <div className="text-center py-24">
-              <div className="w-20 h-20 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <svg className="w-10 h-10 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" /></svg>
+              <div className="w-20 h-20 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg className="w-10 h-10 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" /></svg>
               </div>
-              <h3 className="text-xl font-semibold text-slate-700 mb-2">No products yet</h3>
-              <p className="text-slate-500">Check back soon for amazing products!</p>
+              <h3 className="text-xl font-semibold text-gray-700 mb-2">No products yet</h3>
+              <p className="text-gray-400">Check back soon for amazing products!</p>
             </div>
           )}
 

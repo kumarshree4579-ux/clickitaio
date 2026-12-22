@@ -343,6 +343,8 @@ function OrdersContent() {
   const [detailError, setDetailError] = useState('');
   const [actionError, setActionError] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
+  const [etaModal, setEtaModal] = useState(false);
+  const [etaMinutes, setEtaMinutes] = useState('30');
   const [slideOverTab, setSlideOverTab] = useState<'summary' | 'kot' | 'edit'>('summary');
   const lastOrderIdRef = useRef<string | null>(null);
   const detailRequestRef = useRef(0);
@@ -438,15 +440,21 @@ function OrdersContent() {
     };
   }, [page, currentStatus]);
 
-  async function updateStatus(statusToSet = newStatus, note = '') {
+  async function updateStatus(statusToSet = newStatus, note = '', eta?: string) {
     if (!selected || !statusToSet) return;
+    if (statusToSet === 'out_for_delivery' && !eta) {
+      setEtaModal(true);
+      return;
+    }
     setActionBusy(true);
     setActionError('');
     try {
+      const body: any = { status: statusToSet, note };
+      if (statusToSet === 'out_for_delivery' && eta) body.etaMinutes = Number(eta);
       const response = await apiFetch(`/orders/${selected._id}/status`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: statusToSet, note }),
+        body: JSON.stringify(body),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(getResponseError(data, 'Could not update order status.'));
@@ -834,6 +842,44 @@ function OrdersContent() {
           animation: slideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
         }
       `}</style>
+
+      {/* ETA Modal */}
+      {etaModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-sm mx-4">
+            <h3 className="text-lg font-extrabold text-gray-900 mb-1">Set Delivery ETA</h3>
+            <p className="text-sm text-gray-500 mb-5">How many minutes until delivery? This will be sent to the customer.</p>
+            <div className="grid grid-cols-3 gap-2 mb-4">
+              {['15', '30', '45', '60', '90', '120'].map(m => (
+                <button key={m} onClick={() => setEtaMinutes(m)}
+                  className={`py-2.5 rounded-xl text-sm font-bold border transition-all ${
+                    etaMinutes === m ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-gray-50 text-gray-700 border-gray-200 hover:border-emerald-300'
+                  }`}>
+                  {Number(m) >= 60 ? `${Number(m)/60}hr` : `${m} min`}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-2 mb-5">
+              <input
+                type="number" min="5" max="300" value={etaMinutes}
+                onChange={e => setEtaMinutes(e.target.value)}
+                className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm font-semibold text-gray-800 focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                placeholder="Custom minutes"
+              />
+              <span className="text-sm text-gray-500 shrink-0">min</span>
+            </div>
+            <div className="flex gap-3">
+              <button onClick={() => setEtaModal(false)} className="flex-1 border border-gray-200 rounded-xl py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50">Cancel</button>
+              <button
+                onClick={() => { setEtaModal(false); void updateStatus('out_for_delivery', '', etaMinutes); }}
+                disabled={!etaMinutes || isNaN(Number(etaMinutes)) || Number(etaMinutes) < 1}
+                className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl py-2.5 text-sm font-extrabold disabled:opacity-50 transition-all">
+                Confirm & Notify
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -454,6 +454,22 @@ export default function SettingsPage() {
 
             <Card title="General Setup" desc="Order availability, ETA, and pricing">
               <div className="space-y-4">
+                <div className="flex items-center justify-between gap-4 rounded-lg border border-gray-100 bg-gray-50/50 p-3">
+                  <div>
+                    <p className="text-sm font-medium text-gray-800">Online Payments</p>
+                    <p className="text-xs text-gray-500">Allow customers to pay online by UPI, card, or net banking.</p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.isOnlinePaymentEnabled !== false}
+                    aria-label="Online Payments"
+                    onClick={() => setSettings((s: any) => ({ ...s, isOnlinePaymentEnabled: s.isOnlinePaymentEnabled === false }))}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 ${settings.isOnlinePaymentEnabled !== false ? 'bg-emerald-500' : 'bg-gray-200'}`}
+                  >
+                    <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${settings.isOnlinePaymentEnabled !== false ? 'translate-x-5' : 'translate-x-0'}`} />
+                  </button>
+                </div>
                 <div className="flex items-center justify-between p-3 rounded-lg border border-gray-100 bg-gray-50/50">
                   <div>
                     <p className="text-sm font-medium text-gray-800">Accept Deliveries</p>
