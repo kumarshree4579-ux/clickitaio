@@ -73,8 +73,8 @@ export default function MobileTopbar({ initialTabs }: { initialTabs: TopbarTab[]
   return (
     <>
       {/* ── Mobile: full-width scroll row ── */}
-      <nav aria-label="Shop categories" className="sm:hidden border-y border-gray-100 bg-white">
-        <div className="flex min-w-full w-max items-center gap-2 overflow-x-auto px-3 py-2 scrollbar-hide">
+      <nav aria-label="Shop categories" className="sm:hidden border-y border-gray-100 bg-white overflow-x-auto scrollbar-hide">
+        <div className="flex w-max items-center gap-2 px-3 py-2">
           {activeTabs.map((tab, i) => {
             const tabCategories = [...getCategorySlugs(tab)].sort();
             const isActive = tabCategories.length === currentCategories.length

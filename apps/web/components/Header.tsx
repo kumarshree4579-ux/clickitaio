@@ -183,7 +183,8 @@ export default function Header({ topbarTabs }: { topbarTabs: TopbarTab[] }) {
 
             {/* Logo */}
             <Link href="/" className="flex items-center shrink-0">
-              <span className="text-lg font-extrabold tracking-tight">
+              <img src="/logo.webp" alt="Clickit" style={{ height: '32px', width: 'auto', display: 'block' }} onError={(e) => { const t = e.currentTarget; t.style.display='none'; (t.nextSibling as HTMLElement).style.removeProperty('display'); }} />
+              <span className="text-lg font-extrabold tracking-tight" style={{ display: 'none' }}>
                 <span className="text-gray-900">Click</span>
                 <span className="text-primary">it</span>
               </span>
@@ -307,7 +308,8 @@ export default function Header({ topbarTabs }: { topbarTabs: TopbarTab[] }) {
       <div className={`${isCategoryRoute ? 'hidden' : 'sm:hidden'} bg-white border-b border-gray-100 pt-safe`}>
         <div className="flex items-center justify-between h-[60px] px-4">
           <Link href="/" className="flex items-center shrink-0">
-            <span className="text-[19px] font-extrabold tracking-tight">
+            <img src="/logo.webp" alt="Clickit" style={{ height: '30px', width: 'auto', display: 'block' }} onError={(e) => { const t = e.currentTarget; t.style.display='none'; (t.nextSibling as HTMLElement).style.removeProperty('display'); }} />
+            <span className="text-[19px] font-extrabold tracking-tight" style={{ display: 'none' }}>
               <span className="text-gray-900">Click</span>
               <span className="text-primary">it</span>
             </span>

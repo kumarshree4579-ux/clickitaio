@@ -103,27 +103,27 @@ export default function ScrollSpyLayout({ categories }: { categories: any[] }) {
     <div className="w-full max-w-[1600px] mx-auto bg-gray-50 flex flex-row min-h-[calc(100vh-62px)] sm:min-h-[calc(100vh-65px)]">
       
       {/* Left Sidebar - Categories */}
-      <aside className="w-24 sm:w-1/4 lg:w-1/5 bg-white border-r border-gray-100 shrink-0 overflow-y-auto scrollbar-hide h-[calc(100vh-62px)] sm:h-[calc(100vh-65px)] sticky top-[62px] sm:top-[65px]">
-        <div className="py-2 pb-24 sm:pb-4 flex flex-col gap-1 sm:gap-0">
+      <aside className="w-16 sm:w-1/4 lg:w-1/5 bg-white border-r border-gray-100 shrink-0 overflow-y-auto scrollbar-hide h-[calc(100vh-62px)] sm:h-[calc(100vh-65px)] sticky top-[62px] sm:top-[65px]">
+        <div className="py-1 pb-24 sm:pb-4 flex flex-col gap-0.5 sm:gap-0">
           {categories.map((cat: any) => {
             const isActive = activeId === cat._id;
             return (
               <button
                 key={cat._id}
                 onClick={() => selectCategory(cat._id)}
-                className={`w-full flex flex-col items-center justify-center p-2 sm:px-5 sm:py-4 text-xs sm:text-sm font-medium border-l-[3px] sm:border-l-4 transition-colors ${isActive
+                className={`w-full flex flex-col items-center justify-center px-1 py-2 sm:px-5 sm:py-4 text-xs sm:text-sm font-medium border-l-[3px] sm:border-l-4 transition-colors ${isActive
                   ? 'border-[var(--color-primary)] bg-primary-light/50 text-[var(--color-primary)]'
                   : 'border-transparent text-gray-600 hover:bg-gray-50'
                   }`}
               >
-                <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-full overflow-hidden bg-gray-100 mb-2 shrink-0 border border-gray-200 flex items-center justify-center">
+                <div className="w-9 h-9 sm:w-16 sm:h-16 rounded-full overflow-hidden bg-gray-100 mb-1 shrink-0 border border-gray-200 flex items-center justify-center">
                   {cat.image ? (
                     <img src={cat.image} alt={cat.name} className="w-full h-full object-cover" />
                   ) : (
-                    <span className="text-gray-400 text-sm font-bold uppercase">{cat.name.charAt(0)}</span>
+                    <span className="text-gray-400 text-xs font-bold uppercase">{cat.name.charAt(0)}</span>
                   )}
                 </div>
-                <span className="text-center text-[10px] sm:text-sm font-medium leading-tight break-words w-full">{cat.name}</span>
+                <span className="text-center text-[9px] sm:text-sm font-medium leading-tight line-clamp-2 w-full">{cat.name}</span>
               </button>
             );
           })}
@@ -133,7 +133,7 @@ export default function ScrollSpyLayout({ categories }: { categories: any[] }) {
       {/* Right Pane - Products */}
       <div 
         ref={rightPaneRef} 
-        className="flex-1 w-[calc(100%-6rem)] sm:w-3/4 lg:w-4/5 overflow-y-auto h-[calc(100vh-62px)] sm:h-[calc(100vh-65px)] scroll-smooth relative"
+        className="flex-1 w-[calc(100%-4rem)] sm:w-3/4 lg:w-4/5 overflow-y-auto h-[calc(100vh-62px)] sm:h-[calc(100vh-65px)] scroll-smooth relative"
       >
         <div className="p-2 sm:p-6 pb-20 sm:pb-6 relative">
           {activeCategory && <CategoryProductsSection key={activeId} category={activeCategory} />}
