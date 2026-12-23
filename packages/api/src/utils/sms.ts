@@ -54,7 +54,10 @@ async function sendSms(mobile: string, message: string, templateId: string) {
 }
 
 export async function sendOtpSms(mobile: string, otp: string) {
-  // Message must end with "\n@domain #OTP" for Web OTP API auto-fill (no SMS permission needed)
+  // Web OTP API (Chrome Android, no SMS permission needed) requires SMS to end with:
+  //   \n@<domain> #<otp>
+  // The suffix is appended after the approved DLT template body — DLT pattern matching
+  // validates only the template structure and ignores this trailing hint line.
   const message = `Verify your account using the code: ${otp}. Enjoy a seamless shopping experience. - CLICKIT E-COMMERCE\n@clickitltd.in #${otp}`;
   await sendSms(mobile, message, TEMPLATES.otp);
 }
