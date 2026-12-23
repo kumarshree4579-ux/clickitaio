@@ -2,6 +2,7 @@ const SMS_BASE = 'http://smsfortius.in/api/mt/SendSMS';
 
 const TEMPLATES = {
   otp:              '1707173590207546980',
+  otp2:             '1777179805044546048',
   orderConfirmed:   '1707173590199372974',
   orderAccepted:    '1707173589916451568',
   orderOutForDel:   '1707173589958231596',
@@ -61,6 +62,15 @@ export async function sendOtpSms(mobile: string, otp: string) {
   const message = `Verify your account using the code: ${otp}. Enjoy a seamless shopping experience. - CLICKIT E-COMMERCE`;
   await sendSms(mobile, message, TEMPLATES.otp);
 }
+
+// export async function sendOtpSms(mobile: string, otp: string) {
+//   // Web OTP API (Chrome Android, no SMS permission needed) requires SMS to end with:
+//   //   \n@<domain> #<otp>
+//   // The suffix is appended after the approved DLT template body — DLT pattern matching
+//   // validates only the template structure and ignores this trailing hint line.
+//   const message = `Verify your account using the code: ${otp}. Enjoy a seamless shopping experience. - CLICKIT E-COMMERCE\n@clickitltd.in #${otp}`;
+//   await sendSms(mobile, message, TEMPLATES.otp2);
+// }
 
 export async function sendOrderConfirmedSms(mobile: string, storeName: string) {
   const message = `Your order from ${storeName} is confirmed! We'll notify you when it ships. CLICKIT`;
