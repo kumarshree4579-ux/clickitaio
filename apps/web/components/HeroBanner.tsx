@@ -15,7 +15,7 @@ export default function HeroBanner() {
     fetch(`${API}/banners?type=slider`)
       .then(r => r.json())
       .then(d => setBanners(Array.isArray(d) ? d : []))
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const next = useCallback(() => setCurrent(c => (c + 1) % banners.length), [banners.length]);
@@ -109,8 +109,9 @@ export default function HeroBanner() {
         )}
 
         {/* Compact mobile indicators; keep the larger dots for desktop. */}
+
         {banners.length > 1 && (
-          <div className="absolute right-3 top-3 z-30 flex items-center gap-1.5 rounded-full border border-white/15 bg-black/30 px-2.5 py-2 backdrop-blur-md sm:bottom-6 sm:left-1/2 sm:right-auto sm:top-auto sm:-translate-x-1/2 sm:gap-2 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+          <div className="absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2">
             {banners.map((_, i) => (
               <button
                 key={i}
@@ -118,9 +119,10 @@ export default function HeroBanner() {
                 aria-label={`Show banner ${i + 1}`}
                 aria-current={i === current ? 'true' : undefined}
                 onClick={() => setCurrent(i)}
-                className={`rounded-full transition-all ${i === current
-                  ? 'h-1 w-5 bg-white sm:h-2 sm:w-7'
-                  : 'h-1 w-3 bg-white/45 hover:bg-white/80 sm:h-2 sm:w-2'}`}
+                className={`!h-2 !w-2 !min-h-0 !min-w-0 shrink-0 aspect-square !p-0 !rounded-full border-0 appearance-none transition-colors duration-300 ${i === current
+                    ? 'bg-white'
+                    : 'bg-white/50 hover:bg-white/90'
+                  }`}
               />
             ))}
           </div>
