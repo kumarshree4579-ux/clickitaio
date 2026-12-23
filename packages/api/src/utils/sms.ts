@@ -54,7 +54,8 @@ async function sendSms(mobile: string, message: string, templateId: string) {
 }
 
 export async function sendOtpSms(mobile: string, otp: string) {
-  const message = `Verify your account using the code: ${otp}. Enjoy a seamless shopping experience. - CLICKIT E-COMMERCE`;
+  // Message must end with "\n@domain #OTP" for Web OTP API auto-fill (no SMS permission needed)
+  const message = `Verify your account using the code: ${otp}. Enjoy a seamless shopping experience. - CLICKIT E-COMMERCE\n@clickitltd.in #${otp}`;
   await sendSms(mobile, message, TEMPLATES.otp);
 }
 

@@ -39,17 +39,39 @@ export default function LoginPage() {
   // APK OTP auto-fill — triggered when OTP step starts
   useEffect(() => {
     if (step !== 'otp') return;
-    // Signal native app to start SMS listener
+
+    // 1. Signal native APK bridge to start SMS User Consent listener
     if (typeof window !== 'undefined' && (window as any).__clickitRequestOtpHint) {
       (window as any).__clickitRequestOtpHint();
     }
-    // Listen for OTP received from native bridge
-    const handler = (e: Event) => {
+
+    // 2. APK bridge callback
+    const nativeHandler = (e: Event) => {
       const code = (e as CustomEvent).detail?.otp;
       if (code && /^\d{6}$/.test(code)) setOtp(code);
     };
-    window.addEventListener('clickit_otp', handler);
-    return () => window.removeEventListener('clickit_otp', handler);
+    window.addEventListener('clickit_otp', nativeHandler);
+
+    // 3. Web OTP API — works on Chrome Android without any SMS permission
+    //    SMS must end with: \n@clickitltd.in #123456
+    let abortController: AbortController | null = null;
+    if (typeof window !== 'undefined' && 'OTPCredential' in window) {
+      abortController = new AbortController();
+      navigator.credentials.get({
+        // @ts-ignore — OTPCredential not in all TS libs yet
+        otp: { transport: ['sms'] },
+        signal: abortController.signal,
+      } as any).then((credential: any) => {
+        if (credential?.code && /^\d{6}$/.test(credential.code)) {
+          setOtp(credential.code);
+        }
+      }).catch(() => { /* dismissed or not supported */ });
+    }
+
+    return () => {
+      window.removeEventListener('clickit_otp', nativeHandler);
+      abortController?.abort();
+    };
   }, [step]);
 
   async function requestOtp(e: React.FormEvent) {
@@ -356,11 +378,18 @@ function Spinner() {
 
 function OtpInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   function handleChange(i: number, e: React.ChangeEvent<HTMLInputElement>) {
-    const digit = e.target.value.replace(/\D/g, '').slice(-1);
+    const raw = e.target.value.replace(/\D/g, '');
+    // Device autofill or paste into a single box can deliver all 6 digits at once
+    if (raw.length > 1) {
+      onChange(raw.slice(0, 6));
+      const focusIdx = Math.min(raw.length, 5);
+      setTimeout(() => (document.getElementById(`otp-${focusIdx}`) as HTMLInputElement)?.focus(), 0);
+      return;
+    }
+    const digit = raw.slice(-1);
     const arr = value.split('');
     arr[i] = digit;
-    const next = arr.join('').slice(0, 6);
-    onChange(next);
+    onChange(arr.join('').slice(0, 6));
     if (digit && i < 5) (document.getElementById(`otp-${i + 1}`) as HTMLInputElement)?.focus();
   }
 
@@ -370,14 +399,18 @@ function OtpInput({ value, onChange }: { value: string; onChange: (v: string) =>
 
   function handlePaste(e: React.ClipboardEvent) {
     const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
-    if (pasted) { onChange(pasted); e.preventDefault(); }
+    if (pasted) { onChange(pasted); e.preventDefault();
+      const focusIdx = Math.min(pasted.length, 5);
+      setTimeout(() => (document.getElementById(`otp-${focusIdx}`) as HTMLInputElement)?.focus(), 0);
+    }
   }
 
   return (
     <div className="flex gap-2 sm:gap-3 justify-between w-full">
       {Array.from({ length: 6 }).map((_, i) => (
         <input
-          key={i} id={`otp-${i}`} type="text" inputMode="numeric" maxLength={1}
+          key={i} id={`otp-${i}`} type="text" inputMode="numeric" maxLength={6}
+          autoComplete={i === 0 ? 'one-time-code' : 'off'}
           value={value[i] || ''}
           onChange={e => handleChange(i, e)}
           onKeyDown={e => handleKeyDown(i, e)}
