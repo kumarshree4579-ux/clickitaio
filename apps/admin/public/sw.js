@@ -10,10 +10,10 @@ self.addEventListener('push', event => {
     body: payload.body || 'A new order has arrived.',
     icon: '/unnamed.webp',
     badge: '/unnamed.webp',
-    tag: payload.tag || 'new-order',
-    renotify: false,
+    tag: payload.tag || `new-order-${Date.now()}`,
+    renotify: true,
     requireInteraction: true,
-    silent: Boolean(payload.silent),
+    silent: false,
     vibrate: payload.vibrate || [600, 250, 600, 250, 600],
     data: { url: payload.url || '/dashboard/orders' },
   };
