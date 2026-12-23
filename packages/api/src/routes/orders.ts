@@ -15,6 +15,7 @@ import { validate, OrderEditSchema, OrderSchema } from '../utils/validation';
 import { StoreSettings } from '../models/storeSettings';
 import { sse } from '../services/sse';
 import { sendNewOrderPush, sendCustomerPush } from '../services/webPush';
+import { DailyCounter } from '../models/dailyCounter';
 
 const router = Router();
 
@@ -24,8 +25,19 @@ class OrderEditError extends Error {
   }
 }
 
-function genOrderNumber() {
-  return 'ORD' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
+async function genOrderNumber(): Promise<string> {
+  const now = new Date();
+  const dd = String(now.getDate()).padStart(2, '0');
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const yy = String(now.getFullYear()).slice(-2);
+  const dateKey = `order-${dd}${mm}${yy}`;
+  const counter = await DailyCounter.findOneAndUpdate(
+    { _id: dateKey },
+    { $inc: { seq: 1 } },
+    { upsert: true, new: true },
+  );
+  const seq = String(counter.seq).padStart(3, '0');
+  return `ORDCK-${seq}${dd}${mm}${yy}`;
 }
 
 function getRazorpay() {
@@ -75,7 +87,7 @@ router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, 
     const estimatedDeliveryAt = new Date(Date.now() + etaMinutes * 60 * 1000);
 
     const order = await Order.create({
-      orderNumber: genOrderNumber(), customer: req.user!.sub, items: orderItems, address,
+      orderNumber: await genOrderNumber(), customer: req.user!.sub, items: orderItems, address,
       deliveryLocation: deliveryLocation || undefined,
       estimatedDeliveryMinutes: etaMinutes,
       estimatedDeliveryAt,

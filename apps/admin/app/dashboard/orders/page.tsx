@@ -665,11 +665,6 @@ function OrdersContent() {
                         {selected.paymentStatus === 'pending' && selected.paymentMethod === 'cod' ? 'Cash to collect' : selected.paymentStatus}
                       </span>
                     </div>
-                    {selected.paymentMethod === 'cod' && selected.paymentStatus === 'pending' && !['cancelled', 'returned', 'refunded', 'abandoned'].includes(selected.status) && (
-                      <button type="button" onClick={() => void collectCash()} disabled={actionBusy} className="mt-4 min-h-11 w-full rounded-xl border border-emerald-200 bg-emerald-50 py-3 text-sm font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50">
-                        {actionBusy ? 'Updating payment...' : `Record ₹${Number(selected.total).toLocaleString('en-IN')} cash collected`}
-                      </button>
-                    )}
                   </section>
 
                   <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
@@ -801,6 +796,11 @@ function OrdersContent() {
             {slideOverTab !== 'edit' && !detailLoading && !detailError && (
             <div className="p-4 border-t border-gray-100 bg-white shrink-0 shadow-[0_-4px_20px_rgba(0,0,0,0.03)] flex flex-col gap-3">
               {actionError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{actionError}</p>}
+              {selected.paymentMethod === 'cod' && selected.paymentStatus === 'pending' && !['cancelled', 'returned', 'refunded', 'abandoned'].includes(selected.status) && (
+                <button type="button" onClick={() => void collectCash()} disabled={actionBusy} className="min-h-11 w-full rounded-xl border border-emerald-200 bg-emerald-50 py-3 text-sm font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50">
+                  {actionBusy ? 'Updating payment...' : `Collect ₹${Number(selected.total).toLocaleString('en-IN')} cash`}
+                </button>
+              )}
               {['pending', 'received', 'confirmed'].includes(selected.status) ? (
                 <div className="flex gap-3">
                   <button onClick={() => updateStatus('accepted')} disabled={actionBusy} className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white py-3 rounded-xl text-sm font-extrabold uppercase tracking-widest transition-all shadow-sm disabled:opacity-50">

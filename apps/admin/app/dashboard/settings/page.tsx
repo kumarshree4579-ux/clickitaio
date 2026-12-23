@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, useRef } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import { showAlert, showConfirm } from '@ecom/shared/dialog';
 import { apiFetch } from '../../../lib/apiFetch';
 import ThemeEditor from './ThemeEditor';
@@ -31,6 +31,7 @@ export default function SettingsPage() {
   const [settings, setSettings] = useState<any>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [sessions, setSessions] = useState([]);
   const [drawingZone, setDrawingZone] = useState(false);
   const [newZoneName, setNewZoneName] = useState('');
@@ -220,6 +221,30 @@ export default function SettingsPage() {
 
   const initialLoadDone = useRef(false);
 
+  const save = useCallback(async () => {
+    setSaving(true);
+    setSaveError('');
+    try {
+      const response = await apiFetch(`/settings`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(settings),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(typeof data.error === 'string' ? data.error : 'Could not save store settings.');
+      }
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2500);
+    } catch (error) {
+      console.error('Could not save store settings:', error);
+      setSaved(false);
+      setSaveError(error instanceof Error ? error.message : 'Could not save store settings.');
+    } finally {
+      setSaving(false);
+    }
+  }, [settings]);
+
   useEffect(() => {
     if (!settings) return;
     if (!initialLoadDone.current) {
@@ -227,32 +252,12 @@ export default function SettingsPage() {
       return;
     }
     const t = setTimeout(() => {
-      save();
+      void save();
     }, 1000);
     return () => clearTimeout(t);
-  }, [settings]);
+  }, [save, settings]);
 
-  async function save() {
-    setSaving(true);
-    try {
-      await apiFetch(`/settings`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(settings),
-      });
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2500);
-    } catch (e: any) {
-      // Ignore Failed to fetch during Next.js Fast Refresh/HMR
-      if (!e.message?.includes('Failed to fetch')) {
-        console.error(e);
-      }
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  const [activeTab, setActiveTab] = useState('delivery');
+  const [activeTab, setActiveTab] = useState('payments');
 
 
   if (!settings) return <div className="flex items-center justify-center h-64"><div className="animate-spin w-8 h-8 border-4 border-indigo-600 border-t-transparent rounded-full" /></div>;
@@ -282,8 +287,9 @@ export default function SettingsPage() {
       </div>
 
       {/* Settings sections */}
-      <div className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
         {[
+          { id: 'payments', name: 'Payments', description: 'Online gateway and COD', icon: '💳' },
           { id: 'delivery', name: 'Delivery Areas', description: 'Map and service zones', icon: '📍' },
           { id: 'general', name: 'Store Setup', description: 'Status, pricing and appearance', icon: '⚙️' },
           { id: 'notifications', name: 'Order Alerts', description: 'Sound and duration', icon: '🔔' },
@@ -309,6 +315,45 @@ export default function SettingsPage() {
       </div>
 
       <div className="w-full">
+        <div className={activeTab === 'payments' ? 'block' : 'hidden'}>
+          <div className="max-w-3xl">
+            <Card title="Payment Gateway" desc="Choose which payment methods customers can use at checkout.">
+              <div className={`flex flex-col gap-4 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5 ${settings.isOnlinePaymentEnabled === false ? 'border-amber-200 bg-amber-50/70' : 'border-emerald-100 bg-emerald-50/50'}`}>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-base font-bold text-gray-900">Online payments</p>
+                    <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${settings.isOnlinePaymentEnabled === false ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
+                      {settings.isOnlinePaymentEnabled === false ? 'Off' : 'On'}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-sm leading-5 text-gray-600">
+                    {settings.isOnlinePaymentEnabled === false
+                      ? 'Online gateway is off. Customers can place orders using cash on delivery.'
+                      : 'Allow customers to pay online using UPI, cards, and net banking.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.isOnlinePaymentEnabled !== false}
+                  aria-label="Online payments"
+                  onClick={() => setSettings((current: any) => ({
+                    ...current,
+                    isOnlinePaymentEnabled: current.isOnlinePaymentEnabled === false,
+                  }))}
+                  className={`relative inline-flex h-8 w-14 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 ${settings.isOnlinePaymentEnabled !== false ? 'bg-emerald-500' : 'bg-gray-300'}`}
+                >
+                  <span className={`pointer-events-none inline-block h-7 w-7 transform rounded-full bg-white shadow transition duration-200 ${settings.isOnlinePaymentEnabled !== false ? 'translate-x-6' : 'translate-x-0'}`} />
+                </button>
+              </div>
+              <p className="mt-3 text-xs text-gray-500" role="status">
+                {saving ? 'Saving payment settings…' : saved ? 'Payment settings saved.' : 'Changes save automatically.'}
+              </p>
+              {saveError && <p className="mt-2 text-sm font-medium text-red-700" role="alert">{saveError}</p>}
+            </Card>
+          </div>
+        </div>
+
         <div className={activeTab === 'delivery' ? 'block' : 'hidden'}>
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 lg:gap-8">
             <div className="xl:col-span-2 space-y-6">
@@ -455,22 +500,6 @@ export default function SettingsPage() {
 
             <Card title="General Setup" desc="Order availability, ETA, and pricing">
               <div className="space-y-4">
-                <div className="flex items-center justify-between gap-4 rounded-lg border border-gray-100 bg-gray-50/50 p-3">
-                  <div>
-                    <p className="text-sm font-medium text-gray-800">Online Payments</p>
-                    <p className="text-xs text-gray-500">Allow customers to pay online by UPI, card, or net banking.</p>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={settings.isOnlinePaymentEnabled !== false}
-                    aria-label="Online Payments"
-                    onClick={() => setSettings((s: any) => ({ ...s, isOnlinePaymentEnabled: s.isOnlinePaymentEnabled === false }))}
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 ${settings.isOnlinePaymentEnabled !== false ? 'bg-emerald-500' : 'bg-gray-200'}`}
-                  >
-                    <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${settings.isOnlinePaymentEnabled !== false ? 'translate-x-5' : 'translate-x-0'}`} />
-                  </button>
-                </div>
                 <div className="flex items-center justify-between p-3 rounded-lg border border-gray-100 bg-gray-50/50">
                   <div>
                     <p className="text-sm font-medium text-gray-800">Accept Deliveries</p>

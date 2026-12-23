@@ -53,6 +53,7 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+  const [showHistory, setShowHistory] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -61,7 +62,7 @@ export default function OrdersPage() {
       return () => { active = false; };
     }
 
-    apiFetch('/orders')
+    apiFetch(showHistory ? '/orders?limit=100' : '/orders?status=running&limit=100')
       .then(async response => {
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || "We couldn't load your orders.");
@@ -75,7 +76,7 @@ export default function OrdersPage() {
       });
 
     return () => { active = false; };
-  }, [retry, router]);
+  }, [retry, router, showHistory]);
 
   return (
     <div className="min-h-screen bg-gray-50 pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-12">
@@ -98,7 +99,26 @@ export default function OrdersPage() {
       </header>
 
       <main className="mx-auto max-w-2xl space-y-4 px-3 py-4 sm:px-4 sm:py-6">
-        <p className="px-1 text-sm text-gray-500">View your purchases and track each order’s progress.</p>
+        <p className="px-1 text-sm text-gray-500">View your active purchases or browse your order history.</p>
+
+        <div className="grid grid-cols-2 gap-2 rounded-2xl border border-gray-100 bg-white p-1.5 shadow-sm" role="group" aria-label="Order list">
+          <button
+            type="button"
+            aria-pressed={!showHistory}
+            onClick={() => { setShowHistory(false); setError(''); setLoading(true); }}
+            className={`min-h-11 rounded-xl px-3 py-2 text-sm font-bold transition-colors ${!showHistory ? 'bg-primary text-white shadow-sm' : 'text-gray-600 hover:bg-gray-50'}`}
+          >
+            Running orders
+          </button>
+          <button
+            type="button"
+            aria-pressed={showHistory}
+            onClick={() => { setShowHistory(true); setError(''); setLoading(true); }}
+            className={`min-h-11 rounded-xl px-3 py-2 text-sm font-bold transition-colors ${showHistory ? 'bg-primary text-white shadow-sm' : 'text-gray-600 hover:bg-gray-50'}`}
+          >
+            Order history
+          </button>
+        </div>
 
         {loading ? (
           <div className="space-y-3" aria-label="Loading orders">
@@ -127,7 +147,9 @@ export default function OrdersPage() {
               </svg>
             </div>
             <h2 className="text-lg font-bold text-gray-900">No orders yet</h2>
-            <p className="mt-1 text-sm text-gray-500">Your orders will appear here after checkout.</p>
+            <p className="mt-1 text-sm text-gray-500">
+              {showHistory ? 'Your orders will appear here after checkout.' : 'You have no running orders right now.'}
+            </p>
             <Link href="/products" className="mt-5 inline-flex rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-dark">
               Browse products
             </Link>
