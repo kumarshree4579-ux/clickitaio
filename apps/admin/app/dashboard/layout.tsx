@@ -185,29 +185,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     setRingtoneEnabled(localStorage.getItem(RINGTONE_ENABLED_KEY) === 'true');
   }, []);
 
-  useEffect(() => {
-    const unlockAudio = () => {
-      const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
-      if (!AudioContext) return;
-      if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
-        audioCtxRef.current = new AudioContext();
-      }
-      void audioCtxRef.current.resume().then(() => {
-        localStorage.setItem(RINGTONE_ENABLED_KEY, 'true');
-        setRingtoneEnabled(true);
-      }).catch(error => {
-        console.error('Could not enable dashboard audio:', error);
-      });
-    };
-
-    window.addEventListener('pointerdown', unlockAudio, { once: true });
-    window.addEventListener('keydown', unlockAudio, { once: true });
-    return () => {
-      window.removeEventListener('pointerdown', unlockAudio);
-      window.removeEventListener('keydown', unlockAudio);
-    };
-  }, []);
-
   useEffect(() => () => {
     stopSound(audioCtxRef, soundGainRef);
     if (audioCtxRef.current) {
@@ -544,16 +521,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <span className="truncate text-sm font-bold text-slate-700">Clickit Admin</span>
           </div>
 
-          <div className="flex flex-col items-end">
-            <button type="button" onClick={enableRingtone} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-              {ringtoneEnabled ? 'Test ringtone' : 'Enable ringtone'}
+          <div className="flex flex-col items-end shrink-0">
+            <button type="button" onClick={enableRingtone} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap">
+              {ringtoneEnabled ? '🔔 Test' : '🔔 Enable'}
             </button>
-            {!ringtoneEnabled && !ringtoneError && (
-              <p className="mt-1 max-w-48 text-right text-[10px] text-slate-500">
-                Tap once to enable in-tab audio. Background alerts use Android notification sound.
-              </p>
-            )}
-            {ringtoneError && <p role="alert" className="mt-1 max-w-48 text-right text-[10px] text-red-600">{ringtoneError}</p>}
+            {ringtoneError && <p role="alert" className="mt-1 w-28 text-right text-[10px] text-red-600 leading-tight">{ringtoneError}</p>}
           </div>
 
           {/* Image Guide Helper */}
