@@ -58,7 +58,7 @@ export async function sendOtpSms(mobile: string, otp: string) {
   //   \n@<domain> #<otp>
   // The suffix is appended after the approved DLT template body — DLT pattern matching
   // validates only the template structure and ignores this trailing hint line.
-  const message = `Verify your account using the code: ${otp}. Enjoy a seamless shopping experience. - CLICKIT E-COMMERCE\n@clickitltd.in #${otp}`;
+  const message = `Verify your account using the code: ${otp}. Enjoy a seamless shopping experience. - CLICKIT E-COMMERCE`;
   await sendSms(mobile, message, TEMPLATES.otp);
 }
 
