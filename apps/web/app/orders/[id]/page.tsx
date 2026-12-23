@@ -6,6 +6,12 @@ import Link from 'next/link';
 import { apiFetch } from '../../../lib/apiFetch';
 import { showConfirm } from '@ecom/shared/dialog';
 
+interface OrderStatusUpdate {
+  status: string;
+  at: string;
+  note?: string;
+}
+
 const STATUS_COLOR: Record<string, string> = {
   pending: 'bg-yellow-100 text-yellow-700',
   confirmed: 'bg-blue-100 text-blue-700',
@@ -98,6 +104,20 @@ function OrderDetail() {
   );
 
   const isCancelled = ['cancelled', 'returned', 'refunded'].includes(order.status);
+  const trackingUpdates: OrderStatusUpdate[] = [...(order.statusHistory || [])];
+  trackingUpdates.sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
+  if (!trackingUpdates.length) trackingUpdates.push({ status: order.status, at: order.createdAt });
+  const isTerminal = ['delivered', 'completed', 'cancelled', 'returned', 'refunded', 'abandoned'].includes(order.status);
+  const paymentMethodLabel = order.paymentMethod === 'cod'
+    ? 'Cash on delivery'
+    : order.paymentMethod === 'razorpay'
+      ? 'Online payment'
+      : order.paymentMethod;
+  const paymentStatusLabel = order.paymentStatus === 'paid'
+    ? 'Paid'
+    : order.paymentStatus === 'pending' && order.paymentMethod === 'cod'
+      ? 'Cash due on delivery'
+      : order.paymentStatus;
 
   return (
     <>
@@ -129,13 +149,13 @@ function OrderDetail() {
               <span className={`px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-bold uppercase tracking-wider ${STATUS_COLOR[order.status] || 'bg-gray-100 text-gray-600'}`}>
                 {order.status.replace(/_/g, ' ')}
               </span>
-              <div className="flex items-center gap-1 mt-1.5 sm:mt-2 text-emerald-600 text-[9px] sm:text-[10px] font-bold">
+              {!isTerminal && <div className="flex items-center gap-1 mt-1.5 sm:mt-2 text-emerald-600 text-[9px] sm:text-[10px] font-bold">
                 <span className="relative flex h-1.5 w-1.5 sm:h-2 sm:w-2">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-1.5 w-1.5 sm:h-2 sm:w-2 bg-emerald-500"></span>
                 </span>
                 LIVE
-              </div>
+              </div>}
             </div>
           </div>
         )}
@@ -162,26 +182,32 @@ function OrderDetail() {
             </h2>
 
 
-            {/* Current Status Note */}
-            {order.statusHistory?.length > 0 && (
-              <div className="mt-8 bg-primary-light/50 rounded-2xl p-4 flex gap-3 items-start border border-primary-light/50">
-                <div className="text-xl">🔔</div>
-                <div>
-                  <p className="text-sm font-bold text-indigo-900 capitalize">{order.statusHistory[order.statusHistory.length - 1].status.replace(/_/g, ' ')}</p>
-                  <p className="text-xs text-primary-dark/80 mt-0.5 font-medium">
-                    {order.statusHistory[order.statusHistory.length - 1].note || 'Your order status has been updated.'}
-                  </p>
-                  <p className="text-[10px] font-bold text-indigo-400 mt-1.5 uppercase tracking-wider">
-                    {new Date(order.statusHistory[order.statusHistory.length - 1].at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-                  </p>
-                </div>
-              </div>
-            )}
+            <ol aria-label="Order status updates" className="ml-1 mt-2">
+              {[...trackingUpdates].reverse().map((update, index, updates) => (
+                <li key={`${update.status}-${update.at}-${index}`} className="relative flex gap-3 pb-5 last:pb-0">
+                  <div className="relative flex w-5 shrink-0 justify-center">
+                    {index < updates.length - 1 && <span className="absolute top-4 bottom-0 w-px bg-gray-200" />}
+                    <span className={`relative z-10 mt-1 h-3 w-3 rounded-full border-2 ${index === 0 ? 'border-primary bg-primary ring-4 ring-primary-light' : 'border-gray-300 bg-white'}`} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                      <p className={`text-sm font-bold capitalize ${index === 0 ? 'text-primary-dark' : 'text-gray-700'}`}>
+                        {String(update.status).replace(/_/g, ' ')}
+                      </p>
+                      <time className="text-[11px] font-medium text-gray-400">
+                        {new Date(update.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                      </time>
+                    </div>
+                    {update.note && <p className="mt-1 break-words text-xs leading-5 text-gray-500">{update.note}</p>}
+                  </div>
+                </li>
+              ))}
+            </ol>
           </div>
         )}
 
         {/* ETA Highlight */}
-        {order.estimatedDeliveryAt && !['delivered', 'cancelled', 'returned', 'refunded'].includes(order.status) && (
+        {order.estimatedDeliveryAt && !['delivered', 'completed', 'cancelled', 'returned', 'refunded', 'abandoned'].includes(order.status) && (
           <div className="bg-primary text-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 flex items-center justify-between shadow-md shadow-indigo-600/20">
             <div>
               <p className="text-primary-light text-xs sm:text-sm font-medium">Estimated Delivery</p>
@@ -257,10 +283,10 @@ function OrderDetail() {
                     <span className="text-lg">{order.paymentMethod === 'cod' ? '💵' : '💳'}</span>
                     <div>
                       <span className="block text-xs font-bold text-gray-500 uppercase tracking-wider">Payment</span>
-                      <span className="block text-sm font-semibold capitalize text-gray-900">{order.paymentMethod}</span>
+                      <span className="block text-sm font-semibold text-gray-900">{paymentMethodLabel}</span>
                     </div>
                   </div>
-                  <span className={`px-2.5 py-1 rounded-lg text-xs font-bold uppercase tracking-wider ${order.paymentStatus === 'paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-yellow-100 text-yellow-700'}`}>{order.paymentStatus}</span>
+                  <span className={`px-2.5 py-1 rounded-lg text-xs font-bold uppercase tracking-wider ${order.paymentStatus === 'paid' ? 'bg-emerald-100 text-emerald-700' : order.paymentStatus === 'failed' ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700'}`}>{paymentStatusLabel}</span>
                 </div>
               </div>
             </div>

@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState, Suspense, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams } from 'next/navigation';
 import { showAlert, showConfirm } from '@ecom/shared/dialog';
 import API from '../../../lib/api';
@@ -44,6 +45,12 @@ const STATUS_COLOR: Record<string, string> = {
   returned: 'bg-gray-100 text-gray-600',
   refunded: 'bg-gray-100 text-gray-600',
   abandoned: 'bg-gray-200 text-gray-500'
+};
+
+const PAYMENT_METHOD_LABEL: Record<string, string> = {
+  razorpay: 'Online payment',
+  cod: 'Cash on delivery',
+  wallet: 'Wallet',
 };
 
 interface ProductOption {
@@ -346,34 +353,20 @@ function OrdersContent() {
   const [actionBusy, setActionBusy] = useState(false);
   const [etaModal, setEtaModal] = useState(false);
   const [etaMinutes, setEtaMinutes] = useState('30');
+  const [rejectModal, setRejectModal] = useState(false);
+  const [rejectRemark, setRejectRemark] = useState('');
   const [slideOverTab, setSlideOverTab] = useState<'summary' | 'kot' | 'edit'>('summary');
-  const lastOrderIdRef = useRef<string | null>(null);
   const detailRequestRef = useRef(0);
+  const loadRef = useRef<(isPolling?: boolean) => Promise<void>>(async () => {});
 
   async function load(isPolling = false) {
     if (!isPolling) setLoading(true);
     let url = `/orders?page=${page}&limit=20`;
-    if (currentStatus) {
-      url += `&status=${currentStatus}`;
-    }
+    if (currentStatus) url += `&status=${currentStatus}`;
     try {
       const res = await apiFetch(url);
       if (res.ok) {
         const data = await res.json();
-        
-        // Check for new orders to trigger notification
-        if (page === 1 && (!currentStatus || currentStatus === 'pending') && data.items?.length > 0) {
-          const latestId = data.items[0]._id;
-          if (lastOrderIdRef.current && lastOrderIdRef.current !== latestId) {
-            // Play notification sound
-            try {
-              const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-              audio.play().catch(e => console.log('Audio play blocked', e));
-            } catch {}
-          }
-          lastOrderIdRef.current = latestId;
-        }
-        
         setOrders(data.items || []);
         setTotal(data.total || 0);
       }
@@ -384,7 +377,10 @@ function OrdersContent() {
     }
   }
 
-  useEffect(() => { load(); }, [page, currentStatus]);
+  // Keep loadRef current so SSE/interval always calls the latest load()
+  loadRef.current = load;
+
+  useEffect(() => { void load(); }, [page, currentStatus]);
   useEffect(() => { setPage(1); }, [currentStatus]);
 
   async function openOrder(order: any) {
@@ -420,30 +416,24 @@ function OrdersContent() {
     setActionError('');
   }
 
-  // Real-time EventSource reload
+  // Listen to layout's SSE events instead of opening a duplicate connection
   useEffect(() => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-    if (!token) return;
-    
-    const es = new EventSource(`${API}/stream?token=${token}`);
-    
-    es.addEventListener('new_order', () => {
-      // Reload the orders when a new one arrives
-      if (page === 1) load(true);
-    });
-    
-    // Also fallback interval just in case
-    const interval = setInterval(() => load(true), 30000);
-    
+    const handleNewOrder = () => void loadRef.current(true);
+    const handleStatusUpdate = () => void loadRef.current(true);
+    window.addEventListener('admin:new_order', handleNewOrder);
+    window.addEventListener('admin:order_status_update', handleStatusUpdate);
+    // Fallback poll every 30s
+    const interval = setInterval(() => void loadRef.current(true), 30000);
     return () => {
-      es.close();
+      window.removeEventListener('admin:new_order', handleNewOrder);
+      window.removeEventListener('admin:order_status_update', handleStatusUpdate);
       clearInterval(interval);
     };
-  }, [page, currentStatus]);
+  }, []);
 
   async function updateStatus(statusToSet = newStatus, note = '', eta?: string) {
     if (!selected || !statusToSet) return;
-    if (statusToSet === 'out_for_delivery' && !eta) {
+    if (statusToSet === 'out_for_delivery' && (!Number.isFinite(Number(eta)) || Number(eta) < 1 || Number(eta) > 300)) {
       setEtaModal(true);
       return;
     }
@@ -550,8 +540,11 @@ function OrdersContent() {
                   <td className="px-4 py-3 text-gray-500">{o.items?.length} items</td>
                   <td className="px-4 py-3 font-bold text-gray-800">₹{o.total}</td>
                   <td className="px-4 py-3">
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${o.paymentStatus === 'paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-yellow-100 text-yellow-700'}`}>
-                      {o.paymentStatus}
+                    <span className="block text-xs font-semibold text-gray-700">
+                      {PAYMENT_METHOD_LABEL[o.paymentMethod] || o.paymentMethod}
+                    </span>
+                    <span className={`mt-1 inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${o.paymentStatus === 'paid' ? 'bg-emerald-100 text-emerald-700' : o.paymentStatus === 'failed' ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700'}`}>
+                      {o.paymentStatus === 'pending' && o.paymentMethod === 'cod' ? 'Collect cash' : o.paymentStatus}
                     </span>
                   </td>
                   <td className="px-4 py-3">
@@ -585,14 +578,14 @@ function OrdersContent() {
           <div className="fixed inset-y-0 right-0 z-50 w-full max-w-2xl bg-white shadow-2xl flex flex-col transform transition-transform animate-slide-in">
             
             {/* Header */}
-            <div className="px-6 py-5 border-b border-gray-100 bg-gray-50/50 flex items-center justify-between shrink-0">
+            <div className="px-3 py-3 sm:px-6 sm:py-5 border-b border-gray-100 bg-gray-50/50 flex items-center justify-between gap-2 shrink-0">
               <div className="flex min-w-0 items-center gap-3">
                 <button type="button" onClick={closeOrder} aria-label="Back to orders" className="shrink-0 rounded-lg p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-800">
                   <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
                 </button>
                 <div className="min-w-0">
                 <div className="flex items-center gap-3">
-                  <h2 className="text-xl font-extrabold text-gray-900">Order #{selected.orderNumber}</h2>
+                  <h2 className="text-base sm:text-xl font-extrabold text-gray-900 truncate">Order #{selected.orderNumber}</h2>
                   <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide whitespace-nowrap ${STATUS_COLOR[selected.status] || 'bg-gray-100 text-gray-600'}`}>
                     {selected.status.replace(/_/g, ' ')}
                   </span>
@@ -622,32 +615,32 @@ function OrdersContent() {
             </div>
 
             {/* Tabs */}
-            <div className="flex border-b border-gray-100 px-6 shrink-0">
+            <div className="flex overflow-x-auto border-b border-gray-100 px-2 sm:px-6 shrink-0">
               {[
                 { id: 'summary', label: 'Order Summary' },
                 { id: 'kot', label: 'KOT (Kitchen)' },
                 { id: 'edit', label: 'Edit Order' }
               ].map(t => (
                 <button key={t.id} disabled={detailLoading || Boolean(detailError)} onClick={() => setSlideOverTab(t.id as any)}
-                  className={`px-4 py-3 text-sm font-bold tracking-wide uppercase transition-colors border-b-2 disabled:cursor-not-allowed disabled:opacity-50 ${slideOverTab === t.id ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>
+                  className={`shrink-0 px-3 py-3 sm:px-4 text-xs sm:text-sm font-bold tracking-wide uppercase transition-colors border-b-2 disabled:cursor-not-allowed disabled:opacity-50 ${slideOverTab === t.id ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>
                   {t.label}
                 </button>
               ))}
             </div>
 
             {/* Content Area */}
-            <div className="flex-1 overflow-y-auto p-6 bg-gray-50/30">
+            <div className="flex-1 overflow-y-auto p-3 sm:p-6 bg-gray-50/30">
               {detailError && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{detailError}</p>}
               {detailLoading && <p className="mb-4 text-sm text-gray-500">Loading order details...</p>}
               {/* SUMMARY TAB */}
               {slideOverTab === 'summary' && !detailLoading && (
                 <div className="space-y-6">
-                  <div className="grid grid-cols-2 gap-6">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-6">
                     <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
                       <h3 className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2">Customer Details</h3>
                       <p className="font-bold text-gray-800">{selected.customer?.name || 'Guest User'}</p>
                       <p className="text-sm text-gray-600 mt-1">{selected.customer?.email || '—'}</p>
-                      <p className="text-sm text-gray-600">{selected.customer?.phone || selected.address?.phone || '—'}</p>
+                      <p className="text-sm text-gray-600">{selected.customer?.mobile || selected.address?.phone || '—'}</p>
                     </div>
                     <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
                       <h3 className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-2">Delivery Address</h3>
@@ -656,6 +649,28 @@ function OrdersContent() {
                       <p className="text-sm text-gray-600">{selected.address?.city}, {selected.address?.state} {selected.address?.pincode}</p>
                     </div>
                   </div>
+
+                  <section className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h3 className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Payment</h3>
+                        <p className="mt-1 font-semibold text-gray-900">{PAYMENT_METHOD_LABEL[selected.paymentMethod] || selected.paymentMethod}</p>
+                        <p className="mt-0.5 text-xs text-gray-500">
+                          {selected.paymentMethod === 'cod' && selected.paymentStatus === 'pending'
+                            ? `₹${Number(selected.total).toLocaleString('en-IN')} due on delivery`
+                            : `₹${Number(selected.total).toLocaleString('en-IN')} · ${selected.paymentStatus}`}
+                        </p>
+                      </div>
+                      <span className={`rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide ${selected.paymentStatus === 'paid' ? 'bg-emerald-100 text-emerald-700' : selected.paymentStatus === 'failed' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>
+                        {selected.paymentStatus === 'pending' && selected.paymentMethod === 'cod' ? 'Cash to collect' : selected.paymentStatus}
+                      </span>
+                    </div>
+                    {selected.paymentMethod === 'cod' && selected.paymentStatus === 'pending' && !['cancelled', 'returned', 'refunded', 'abandoned'].includes(selected.status) && (
+                      <button type="button" onClick={() => void collectCash()} disabled={actionBusy} className="mt-4 min-h-11 w-full rounded-xl border border-emerald-200 bg-emerald-50 py-3 text-sm font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50">
+                        {actionBusy ? 'Updating payment...' : `Record ₹${Number(selected.total).toLocaleString('en-IN')} cash collected`}
+                      </button>
+                    )}
+                  </section>
 
                   <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
                     <div className="px-4 py-3 bg-gray-50/50 border-b border-gray-100">
@@ -791,10 +806,7 @@ function OrdersContent() {
                   <button onClick={() => updateStatus('accepted')} disabled={actionBusy} className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white py-3 rounded-xl text-sm font-extrabold uppercase tracking-widest transition-all shadow-sm disabled:opacity-50">
                     Accept Order
                   </button>
-                  <button onClick={() => {
-                    const remark = window.prompt('Enter a message for the customer explaining why the order is being cancelled (e.g., "This item is currently out of stock.").');
-                    if (remark !== null) updateStatus('cancelled', remark);
-                  }} disabled={actionBusy} className="flex-1 bg-red-500 hover:bg-red-600 text-white py-3 rounded-xl text-sm font-extrabold uppercase tracking-widest transition-all shadow-sm disabled:opacity-50">
+                  <button onClick={() => setRejectModal(true)} disabled={actionBusy} className="flex-1 bg-red-500 hover:bg-red-600 text-white py-3 rounded-xl text-sm font-extrabold uppercase tracking-widest transition-all shadow-sm disabled:opacity-50">
                     Reject Order
                   </button>
                 </div>
@@ -805,11 +817,6 @@ function OrdersContent() {
                   className="w-full bg-emerald-500 hover:bg-emerald-600 text-white py-3 rounded-xl text-sm font-extrabold uppercase tracking-widest transition-all shadow-sm flex items-center justify-center gap-2 disabled:opacity-50">
                   <span>Mark as {NEXT_STEP[selected.status].replace(/_/g, ' ')}</span>
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
-                </button>
-              )}
-              {selected.paymentMethod === 'cod' && selected.paymentStatus === 'pending' && !['cancelled', 'returned', 'refunded', 'abandoned'].includes(selected.status) && (
-                <button type="button" onClick={() => void collectCash()} disabled={actionBusy} className="w-full rounded-xl border border-emerald-200 bg-emerald-50 py-3 text-sm font-bold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50">
-                  {actionBusy ? 'Updating payment...' : 'Record cash collected'}
                 </button>
               )}
               <div className="flex gap-3 items-end">
@@ -844,11 +851,39 @@ function OrdersContent() {
         }
       `}</style>
 
+      {/* Reject Order Modal */}
+      {rejectModal && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 p-3 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => setRejectModal(false)}>
+          <div role="dialog" aria-modal="true" aria-labelledby="reject-order-title" className="w-full max-w-sm rounded-t-3xl bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-2xl sm:p-6" onClick={e => e.stopPropagation()}>
+            <h3 id="reject-order-title" className="text-lg font-extrabold text-gray-900 mb-1">Reject Order</h3>
+            <p className="text-sm text-gray-500 mb-4">Provide a reason for the customer (optional).</p>
+            <textarea
+              autoFocus
+              rows={3}
+              maxLength={300}
+              value={rejectRemark}
+              onChange={e => setRejectRemark(e.target.value)}
+              placeholder='e.g. "This item is currently out of stock."'
+              className="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm text-gray-800 outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100 resize-none mb-4"
+            />
+            <div className="flex gap-3">
+              <button onClick={() => { setRejectModal(false); setRejectRemark(''); }} className="min-h-11 flex-1 border border-gray-200 rounded-xl py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50">Cancel</button>
+              <button
+                onClick={() => { setRejectModal(false); void updateStatus('cancelled', rejectRemark); setRejectRemark(''); }}
+                className="min-h-11 flex-1 bg-red-500 hover:bg-red-600 text-white rounded-xl py-2.5 text-sm font-extrabold transition-all">
+                Confirm Reject
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
+
       {/* ETA Modal */}
-      {etaModal && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-sm mx-4">
-            <h3 className="text-lg font-extrabold text-gray-900 mb-1">Set Delivery ETA</h3>
+      {etaModal && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 p-3 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => setEtaModal(false)}>
+          <div role="dialog" aria-modal="true" aria-labelledby="delivery-eta-title" className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-t-3xl bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-2xl sm:p-6" onClick={event => event.stopPropagation()}>
+            <h3 id="delivery-eta-title" className="text-lg font-extrabold text-gray-900 mb-1">Set Delivery ETA</h3>
             <p className="text-sm text-gray-500 mb-5">How many minutes until delivery? This will be sent to the customer.</p>
             <div className="grid grid-cols-3 gap-2 mb-4">
               {['15', '30', '45', '60', '90', '120'].map(m => (
@@ -870,16 +905,17 @@ function OrdersContent() {
               <span className="text-sm text-gray-500 shrink-0">min</span>
             </div>
             <div className="flex gap-3">
-              <button onClick={() => setEtaModal(false)} className="flex-1 border border-gray-200 rounded-xl py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50">Cancel</button>
+              <button onClick={() => setEtaModal(false)} className="min-h-11 flex-1 border border-gray-200 rounded-xl py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50">Cancel</button>
               <button
                 onClick={() => { setEtaModal(false); void updateStatus('out_for_delivery', '', etaMinutes); }}
-                disabled={!etaMinutes || isNaN(Number(etaMinutes)) || Number(etaMinutes) < 1}
-                className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl py-2.5 text-sm font-extrabold disabled:opacity-50 transition-all">
+                disabled={!etaMinutes || !Number.isFinite(Number(etaMinutes)) || Number(etaMinutes) < 1 || Number(etaMinutes) > 300}
+                className="min-h-11 flex-1 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl py-2.5 text-sm font-extrabold disabled:opacity-50 transition-all">
                 Confirm & Notify
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

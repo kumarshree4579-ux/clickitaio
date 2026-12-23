@@ -15,7 +15,10 @@ interface CustomerOrder {
   orderNumber: string;
   createdAt: string;
   status: string;
+  paymentMethod: string;
+  paymentStatus: string;
   total: number;
+  estimatedDeliveryAt?: string;
   items: OrderItem[];
 }
 
@@ -140,9 +143,18 @@ export default function OrdersPage() {
                       {new Date(order.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
                     </p>
                   </div>
-                  <span className={`rounded-full border px-3 py-1 text-xs font-semibold capitalize ${STATUS_STYLE[order.status] || 'border-gray-200 bg-gray-50 text-gray-700'}`}>
-                    {STATUS_LABEL[order.status] || order.status.replace(/_/g, ' ')}
-                  </span>
+                  <div className="text-right">
+                    <span className={`inline-flex rounded-full border px-3 py-1 text-xs font-semibold capitalize ${STATUS_STYLE[order.status] || 'border-gray-200 bg-gray-50 text-gray-700'}`}>
+                      {STATUS_LABEL[order.status] || order.status.replace(/_/g, ' ')}
+                    </span>
+                    <p className="mt-1 text-[11px] font-medium text-gray-500">
+                      {order.paymentMethod === 'cod' ? 'Cash on delivery' : order.paymentMethod === 'razorpay' ? 'Online payment' : order.paymentMethod}
+                      {' · '}
+                      <span className={order.paymentStatus === 'paid' ? 'font-semibold text-emerald-700' : 'font-semibold text-amber-700'}>
+                        {order.paymentStatus === 'paid' ? 'Paid' : order.paymentStatus === 'pending' && order.paymentMethod === 'cod' ? 'Cash due' : order.paymentStatus}
+                      </span>
+                    </p>
+                  </div>
                 </div>
 
                 <div className="flex items-center justify-between gap-4 px-4 py-4 sm:px-5">
@@ -165,6 +177,13 @@ export default function OrdersPage() {
                     <p className="font-bold text-gray-900">₹{order.total?.toLocaleString('en-IN')}</p>
                   </div>
                 </div>
+
+                {order.estimatedDeliveryAt && !['delivered', 'completed', 'cancelled', 'returned', 'refunded', 'abandoned'].includes(order.status) && (
+                  <div className="mx-4 mb-3 flex items-center gap-2 rounded-xl bg-primary-light/50 px-3 py-2 text-xs font-semibold text-primary-dark sm:mx-5">
+                    <span aria-hidden="true">⏱️</span>
+                    Estimated delivery {new Date(order.estimatedDeliveryAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                  </div>
+                )}
 
                 <div className="border-t border-gray-100 px-4 py-3 sm:px-5">
                   <Link href={`/orders/${order._id}`} className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary-dark hover:text-primary">

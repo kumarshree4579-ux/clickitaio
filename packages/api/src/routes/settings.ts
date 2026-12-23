@@ -91,9 +91,18 @@ router.get('/', requireAuth, requireRole('super_admin'), async (_req, res: Respo
 
 // Admin: update settings
 router.put('/', requireAuth, requireRole('super_admin'), async (req: Request, res: Response) => {
+  const ALLOWED = [
+    'storeName', 'storeEmail', 'storePhone', 'storeAddress', 'storeLocation',
+    'backgroundImage', 'logoUrl', 'currency', 'currencySymbol',
+    'estimatedDeliveryMinutes', 'isDeliveryEnabled', 'isOnlinePaymentEnabled',
+    'maintenanceMode', 'maintenanceMessage', 'minOrderAmount',
+    'freeDeliveryAbove', 'deliveryCharge', 'deliveryMessage', 'unserviceableMessage',
+    'deliveryZones', 'topbarTabs', 'appTheme', 'orderAlertSound', 'orderAlertDuration',
+  ];
+  const safe = Object.fromEntries(Object.entries(req.body).filter(([k]) => ALLOWED.includes(k)));
   let s = await StoreSettings.findOne();
-  if (!s) s = await StoreSettings.create(req.body);
-  else s.set(req.body);
+  if (!s) s = await StoreSettings.create(safe);
+  else s.set(safe);
   await s.save();
   return res.json(s);
 });

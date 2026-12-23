@@ -33,7 +33,6 @@ router.post('/request-otp', otpLimiter, validate(OtpRequestSchema), async (req: 
   } else if (mobile) {
     const normalizedMobile = mobile.trim();
     await OTP.create({ mobile: normalizedMobile, hashedOtp, expiresAt: new Date(Date.now() + OTP_TTL), used: false });
-    const { sendOtpSms } = await import('../utils/sms');
     await sendOtpSms(normalizedMobile, otp);
     existingUser = await User.findOne({ mobile: normalizedMobile });
   }
@@ -72,15 +71,15 @@ router.post('/verify-otp', otpLimiter, validate(OtpVerifySchema), async (req: Re
       return res.status(400).json({ error: 'Name, gender, and date of birth are required to create an account.' });
     }
     record.used = true;
+    await record.save();
     if (!user) {
       user = await User.create({ mobile: normalizedMobile, name: name.trim(), gender, dateOfBirth });
       void sendWelcomeSms(normalizedMobile, 'Clickit').catch(() => {});
     }
-    await record.save();
   }
 
   if (!user) return res.status(400).json({ error: "We couldn't create your account. Please try again." });
-  const accessToken = signAccessToken({ sub: user._id.toString(), email: user.email });
+  const accessToken = signAccessToken({ sub: user._id.toString(), email: user.email, role: user.role });
   const refreshToken = signRefreshToken({ sub: user._id.toString() });
   
   await Session.create({
@@ -102,7 +101,7 @@ router.post('/login', loginLimiter, validate(LoginSchema), async (req: Request, 
   if (!user || !user.passwordHash) return res.status(401).json({ error: 'The email or password is incorrect.' });
   const valid = await bcrypt.compare(String(password), user.passwordHash);
   if (!valid) return res.status(401).json({ error: 'The email or password is incorrect.' });
-  const accessToken = signAccessToken({ sub: user._id.toString(), email: user.email });
+  const accessToken = signAccessToken({ sub: user._id.toString(), email: user.email, role: user.role });
   const refreshToken = signRefreshToken({ sub: user._id.toString() });
 
   await Session.create({
@@ -130,7 +129,7 @@ router.post('/refresh', async (req: Request, res: Response) => {
     
     await Session.updateOne({ _id: session._id }, { $set: { lastActive: new Date() } });
 
-    const accessToken = signAccessToken({ sub: user._id.toString(), email: user.email });
+    const accessToken = signAccessToken({ sub: user._id.toString(), email: user.email, role: user.role });
     return res.json({ accessToken });
   } catch {
     return res.status(401).json({ error: 'Invalid or expired refresh token' });

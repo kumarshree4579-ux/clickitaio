@@ -22,7 +22,7 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 ## API configuration
 
-Set `API_URL` in this app's `.env` file. The backend URL is not hardcoded in the source; the app requires this variable when building or running server-side requests. Keep `.env` out of source control. For hosted deployments, configure `API_URL` in the hosting provider's environment settings.
+Copy `.env.copy` to `.env` before starting the app. The template points `API_URL` to the local API at `http://localhost:5000`; change it if your API runs elsewhere. The backend URL is not hardcoded in the source; the app requires this variable when building or running server-side requests. Keep `.env` out of source control. For hosted deployments, configure `API_URL` in the hosting provider's environment settings.
 
 ## Learn More
 

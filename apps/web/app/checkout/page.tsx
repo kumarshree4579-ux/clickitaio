@@ -29,6 +29,7 @@ export default function CheckoutPage() {
   const [error, setError] = useState('');
   const [showMap, setShowMap] = useState(false);
   const [storeSettings, setStoreSettings] = useState<any>(null);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const onlinePaymentEnabled = storeSettings?.isOnlinePaymentEnabled === true;
   const [coupon, setCoupon] = useState<any>(null);
 
@@ -73,11 +74,13 @@ export default function CheckoutPage() {
       .then((settings) => {
         setStoreSettings(settings);
         setPaymentMethod(settings.isOnlinePaymentEnabled === true ? 'razorpay' : 'cod');
+        setSettingsLoaded(true);
       })
       .catch((settingsError: unknown) => {
         console.error('Could not load checkout settings:', settingsError);
         setStoreSettings({ isOnlinePaymentEnabled: false });
         setPaymentMethod('cod');
+        setSettingsLoaded(true);
       });
   }, [router]);
 
@@ -160,43 +163,65 @@ export default function CheckoutPage() {
 
       const script = document.createElement('script');
       script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.onerror = () => {
+        script.remove();
+        setError("We couldn't load the payment form. Your cart is saved; please try again.");
+        setLoading(false);
+      };
       document.body.appendChild(script);
       script.onload = () => {
         const options = {
           key: data.razorpayKeyId,
-          amount: total * 100,
+          amount: Number(data.order.total) * 100,
           currency: 'INR',
           name: 'Clickit',
           order_id: data.razorpayOrderId,
           handler: async (response: any) => {
-            const verifyRes = await apiFetch('/orders/verify-payment', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                orderId: data.order._id,
-                razorpayOrderId: data.razorpayOrderId,
-                razorpayPaymentId: response.razorpay_payment_id,
-                razorpaySignature: response.razorpay_signature,
-              }),
-            });
-            if (verifyRes.ok) {
+            try {
+              const verifyRes = await apiFetch('/orders/verify-payment', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  orderId: data.order._id,
+                  razorpayOrderId: data.razorpayOrderId,
+                  razorpayPaymentId: response.razorpay_payment_id,
+                  razorpaySignature: response.razorpay_signature,
+                }),
+              });
+              if (!verifyRes.ok) {
+                setError("We couldn't verify the payment. If your account was charged, please contact support.");
+                setLoading(false);
+                return;
+              }
               localStorage.removeItem('cart');
               localStorage.removeItem('coupon');
               window.dispatchEvent(new Event('cart-updated'));
               router.push(`/orders/${data.order._id}?success=1`);
-            } else {
+            } catch {
               setError("We couldn't verify the payment. If your account was charged, please contact support.");
+            } finally {
+              setLoading(false);
             }
+          },
+          modal: {
+            ondismiss: () => {
+              setError('Payment was cancelled. Your cart is saved, so you can try again.');
+              setLoading(false);
+            },
           },
           prefill: { name: selectedAddr.name, contact: selectedAddr.phone },
           theme: { color: '#4f46e5' },
         };
         // @ts-ignore
-        new window.Razorpay(options).open();
+        const payment = new window.Razorpay(options);
+        payment.on('payment.failed', (response: any) => {
+          setError(response.error?.description || 'Payment failed. Your cart is saved, so you can try again.');
+          setLoading(false);
+        });
+        payment.open();
       };
     } catch {
       setError("We couldn't place your order. Please try again.");
-    } finally {
       setLoading(false);
     }
   }
@@ -284,10 +309,10 @@ export default function CheckoutPage() {
               <span className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-0.5">Total Payable</span>
               <span className="text-[18px] font-black text-gray-900 leading-none">₹{fmt(total)}</span>
             </div>
-            <button onClick={placeOrder} disabled={loading}
+            <button onClick={placeOrder} disabled={loading || !settingsLoaded}
               className="flex-1 bg-primary text-white py-3.5 rounded-xl font-bold hover:bg-primary-dark active:scale-95 transition-all shadow-md shadow-indigo-200/50 flex items-center justify-center gap-2 text-[15px] disabled:opacity-70">
-              {loading ? 'Processing...' : paymentMethod === 'cod' ? 'Complete Order' : 'Pay & Complete'}
-              {!loading && <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>}
+              {loading ? 'Processing...' : !settingsLoaded ? 'Loading payment options...' : paymentMethod === 'cod' ? 'Complete Order' : 'Pay & Complete'}
+              {!loading && settingsLoaded && <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>}
             </button>
           </div>
         </div>
