@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState, Suspense } from 'react';
+import { showAlert, showConfirm } from '@ecom/shared/dialog';
 import { apiFetch } from '../../../lib/apiFetch';
 
 function UsersContent() {
@@ -60,12 +61,12 @@ function UsersContent() {
   }
 
   async function remove(id: string) {
-    if (!confirm('Remove this user?')) return;
+    if (!await showConfirm('Remove this user?', 'Remove user?')) return;
     try {
       await apiFetch(`/users/staff/${id}`, { method: 'DELETE' });
       load();
     } catch {
-      alert('Failed to delete user');
+      void showAlert('Failed to delete user', 'Could not delete user');
     }
   }
 

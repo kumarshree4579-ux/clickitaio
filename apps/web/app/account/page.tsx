@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '../../lib/apiFetch';
+import GenderPicker from '../../components/GenderPicker';
+import { showConfirm } from '@ecom/shared/dialog';
 
 export default function AccountPage() {
   const router = useRouter();
@@ -73,8 +75,8 @@ export default function AccountPage() {
     router.push('/login');
   }
 
-  function deleteAccount() {
-    if (confirm('Are you sure you want to delete your account? This action cannot be undone.')) {
+  async function deleteAccount() {
+    if (await showConfirm('Are you sure you want to delete your account? This action cannot be undone.', 'Delete account?')) {
       // In a real app, call API to delete account
       logout();
     }
@@ -165,19 +167,11 @@ export default function AccountPage() {
                   className="w-full rounded-xl border border-gray-200 px-4 py-3 text-[15px] text-gray-900 transition-all focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-light sm:col-span-2"
                 />
                 <div>
-                  <label htmlFor="profile-gender" className="mb-1.5 block text-xs font-semibold text-gray-600">Gender</label>
-                  <select
+                  <GenderPicker
                     id="profile-gender"
                     value={gender}
-                    onChange={e => setGender(e.target.value)}
-                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-light"
-                  >
-                    <option value="">Prefer not to say</option>
-                    <option value="female">Female</option>
-                    <option value="male">Male</option>
-                    <option value="non_binary">Non-binary</option>
-                    <option value="prefer_not_to_say">Prefer not to say</option>
-                  </select>
+                    onChange={setGender}
+                  />
                 </div>
                 <div>
                   <label htmlFor="profile-date-of-birth" className="mb-1.5 block text-xs font-semibold text-gray-600">Date of birth</label>

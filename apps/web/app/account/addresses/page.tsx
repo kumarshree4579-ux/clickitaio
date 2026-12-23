@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { apiFetch } from '../../../lib/apiFetch';
+import { showAlert, showConfirm } from '@ecom/shared/dialog';
 
 const token = () => localStorage.getItem('token');
 const empty = { name: '', phone: '', line1: '', line2: '', city: '', state: '', pincode: '', country: 'India', isDefault: false };
@@ -36,12 +37,12 @@ export default function AddressesPage() {
       body: JSON.stringify(form),
     });
     setSaving(false);
-    if (!res.ok) { const e = await res.json(); alert(e.error); return; }
+    if (!res.ok) { const e = await res.json(); void showAlert(e.error, 'Could not save address'); return; }
     setForm(empty); setEditing(null); setShowForm(false); load();
   }
 
   async function del(id: string) {
-    if (!confirm('Delete this address?')) return;
+    if (!await showConfirm('Delete this address?', 'Delete address?')) return;
     await apiFetch(`/addresses/${id}`, { method: 'DELETE' });
     load();
   }

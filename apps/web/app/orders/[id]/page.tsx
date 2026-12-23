@@ -4,6 +4,7 @@ import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 
 import { apiFetch } from '../../../lib/apiFetch';
+import { showConfirm } from '@ecom/shared/dialog';
 
 const STATUS_COLOR: Record<string, string> = {
   pending: 'bg-yellow-100 text-yellow-700',
@@ -73,7 +74,7 @@ function OrderDetail() {
   }, [params.id]);
 
   async function cancelOrder() {
-    if (!confirm('Are you sure you want to cancel this order?')) return;
+    if (!await showConfirm('Are you sure you want to cancel this order?', 'Cancel order?')) return;
     setCancelling(true);
     const res = await apiFetch(`/orders/${order._id}/cancel`, {
       method: 'PUT'

@@ -1,6 +1,7 @@
 'use client';
 import React, { useEffect, useState, useRef } from 'react';
 import ReactCrop, { type Crop, type PixelCrop, centerCrop, makeAspectCrop } from 'react-image-crop';
+import { showAlert, showConfirm } from '@ecom/shared/dialog';
 import 'react-image-crop/dist/ReactCrop.css';
 import API from '../../../lib/api';
 import { exportToCSV } from '../../../lib/exportCsv';
@@ -117,7 +118,7 @@ export default function CategoriesPage() {
       const blob = await getCroppedImg(imgRef.current, completedCrop);
       await uploadBlob(blob, isCroppingUrl ? 'cropped_url_image.webp' : 'cropped_image.webp');
     } catch (e) {
-      alert('Failed to crop image. ' + (e as Error).message);
+      void showAlert('Failed to crop image. ' + (e as Error).message, 'Image crop failed');
     } finally {
       setUploading(false);
       setCropSrc('');
@@ -136,9 +137,9 @@ export default function CategoriesPage() {
       });
       const data = await res.json();
       if (res.ok) setForm(f => ({ ...f, image: data.url }));
-      else alert(data.error);
+      else void showAlert(data.error, 'Upload failed');
     } catch (e) {
-      alert('Upload failed: ' + (e as Error).message);
+      void showAlert('Upload failed: ' + (e as Error).message, 'Upload failed');
     }
   }
 
@@ -149,13 +150,13 @@ export default function CategoriesPage() {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` },
       body: JSON.stringify({ ...form, parent: form.parent || null }),
     });
-    if (!res.ok) { const e = await res.json(); alert(e.error || JSON.stringify(e.details)); return; }
+    if (!res.ok) { const e = await res.json(); void showAlert(e.error || JSON.stringify(e.details), 'Could not save category'); return; }
     setForm({ name: '', slug: '', parent: '', description: '', image: '', isActive: true });
     setEditing(null); setShowForm(false); load();
   }
 
   async function del(id: string) {
-    if (!confirm('Delete?')) return;
+    if (!await showConfirm('Delete this category?', 'Delete category?')) return;
     await fetch(`${API}/categories/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token()}` } });
     load();
   }
@@ -435,7 +436,7 @@ export default function CategoriesPage() {
                   className="max-w-full max-h-[50vh] object-contain"
                   onError={() => {
                     if (isCroppingUrl) {
-                      alert('This external URL blocks image cropping due to CORS. Please save the image and upload it manually instead.');
+                      void showAlert('This external URL blocks image cropping due to CORS. Please save the image and upload it manually instead.', 'Cannot crop this image');
                       setShowCropModal(false);
                       setCropSrc('');
                     }

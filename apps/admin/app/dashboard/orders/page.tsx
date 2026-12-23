@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useState, Suspense, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { showAlert, showConfirm } from '@ecom/shared/dialog';
 import API from '../../../lib/api';
 import { apiFetch } from '../../../lib/apiFetch';
 import { exportToCSV } from '../../../lib/exportCsv';
@@ -470,7 +471,7 @@ function OrdersContent() {
 
   async function collectCash() {
     if (!selected) return;
-    if (!window.confirm(`Confirm that ₹${Number(selected.total).toFixed(2)} cash was collected for order #${selected.orderNumber}?`)) return;
+    if (!await showConfirm(`Confirm that ₹${Number(selected.total).toFixed(2)} cash was collected for order #${selected.orderNumber}?`, 'Confirm cash collection')) return;
     setActionBusy(true);
     setActionError('');
     try {
@@ -496,7 +497,7 @@ function OrdersContent() {
       const data = await res.json();
       exportToCSV(`orders_export_${currentStatus || 'all'}`, data.items || []);
     } catch {
-      alert('Failed to export orders');
+      void showAlert('Failed to export orders', 'Export failed');
     } finally {
       setLoading(false);
     }

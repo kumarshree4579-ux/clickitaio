@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { showAlert, showConfirm } from '@ecom/shared/dialog';
 
 import API from '../../../lib/api';
 const token = () => localStorage.getItem('token');
@@ -23,12 +24,12 @@ export default function CouponsPage() {
     const url = editing ? `${API}/coupons/${editing}` : `${API}/coupons`;
     const body = { ...form, value: Number(form.value), minOrderAmount: Number(form.minOrderAmount), perCustomerLimit: Number(form.perCustomerLimit), maxDiscount: form.maxDiscount ? Number(form.maxDiscount) : undefined, usageLimit: form.usageLimit ? Number(form.usageLimit) : undefined, expiresAt: form.expiresAt || undefined };
     const res = await fetch(url, { method: editing ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` }, body: JSON.stringify(body) });
-    if (!res.ok) { const e = await res.json(); alert(e.error); return; }
+    if (!res.ok) { const e = await res.json(); void showAlert(e.error, 'Could not save coupon'); return; }
     setForm(empty); setEditing(null); setShowForm(false); load();
   }
 
   async function del(id: string) {
-    if (!confirm('Delete coupon?')) return;
+    if (!await showConfirm('Delete coupon?', 'Delete coupon?')) return;
     await fetch(`${API}/coupons/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token()}` } });
     load();
   }

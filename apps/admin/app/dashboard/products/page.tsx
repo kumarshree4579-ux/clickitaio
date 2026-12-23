@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState, useRef } from 'react';
+import { showAlert, showConfirm } from '@ecom/shared/dialog';
 
 import API from '../../../lib/api';
 import { exportToCSV } from '../../../lib/exportCsv';
@@ -144,7 +145,7 @@ export default function ProductsPage() {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` },
       body: JSON.stringify({ name, slug: autoSlug(name), parent: parentId || null })
     });
-    if (!res.ok) { alert('Failed to create category'); return null; }
+    if (!res.ok) { void showAlert('Failed to create category', 'Could not create category'); return null; }
     const newCat = await res.json();
     setCats(prev => [...prev, newCat]);
     return newCat;
@@ -156,7 +157,7 @@ export default function ProductsPage() {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` },
       body: JSON.stringify({ name, slug: autoSlug(name) })
     });
-    if (!res.ok) { alert('Failed to create brand'); return null; }
+    if (!res.ok) { void showAlert('Failed to create brand', 'Could not create brand'); return null; }
     const newBrand = await res.json();
     setBrands(prev => [...prev, newBrand]);
     return newBrand;
@@ -236,9 +237,9 @@ export default function ProductsPage() {
         const e = await res.json(); 
         if (e.details && Array.isArray(e.details)) {
           const msgs = e.details.map((d: any) => `• ${d.field}: ${d.message}`).join('\n');
-          alert(`Please fix the following errors:\n\n${msgs}`);
+          void showAlert(`Please fix the following errors:\n\n${msgs}`, 'Check product details');
         } else {
-          alert(e.error || 'Failed to save product');
+          void showAlert(e.error || 'Failed to save product', 'Could not save product');
         }
         return; 
       }
@@ -249,7 +250,7 @@ export default function ProductsPage() {
   }
 
   async function del(id: string) {
-    if (!confirm('Delete product?')) return;
+    if (!await showConfirm('Delete product?', 'Delete product?')) return;
     await fetch(`${API}/products/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token()}` } });
     load();
   }
@@ -265,7 +266,7 @@ export default function ProductsPage() {
       const data = await res.json();
       exportToCSV('products_export', data.items || []);
     } catch {
-      alert('Failed to export products');
+      void showAlert('Failed to export products', 'Export failed');
     } finally {
       setLoading(false);
     }

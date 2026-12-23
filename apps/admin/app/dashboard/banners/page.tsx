@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState, useRef } from 'react';
+import { showAlert, showConfirm } from '@ecom/shared/dialog';
 import { processImage } from '../../../lib/imageProcessor';
 import API from '../../../lib/api';
 const token = () => localStorage.getItem('token');
@@ -56,12 +57,12 @@ export default function BannersPage() {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` },
       body: JSON.stringify({ ...form, sortOrder: Number(form.sortOrder) }),
     });
-    if (!res.ok) { const e = await res.json(); alert(e.error); return; }
+    if (!res.ok) { const e = await res.json(); void showAlert(e.error, 'Could not save banner'); return; }
     setForm(empty); setEditing(null); setShowForm(false); load();
   }
 
   async function del(id: string) {
-    if (!confirm('Delete banner?')) return;
+    if (!await showConfirm('Delete banner?', 'Delete banner?')) return;
     await fetch(`${API}/banners/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token()}` } });
     load();
   }

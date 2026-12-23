@@ -108,12 +108,20 @@ export default function HeroBanner() {
           </>
         )}
 
-        {/* Dots — clickable */}
+        {/* Compact mobile indicators; keep the larger dots for desktop. */}
         {banners.length > 1 && (
-          <div className="absolute bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-30 flex gap-1.5 sm:gap-2">
+          <div className="absolute right-3 top-3 z-30 flex items-center gap-1.5 rounded-full border border-white/15 bg-black/30 px-2.5 py-2 backdrop-blur-md sm:bottom-6 sm:left-1/2 sm:right-auto sm:top-auto sm:-translate-x-1/2 sm:gap-2 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
             {banners.map((_, i) => (
-              <button key={i} onClick={() => setCurrent(i)}
-                className={`rounded-full transition-all ${i === current ? 'w-6 sm:w-7 h-2 bg-white' : 'w-2 h-2 bg-white/40 hover:bg-white/70'}`} />
+              <button
+                key={i}
+                type="button"
+                aria-label={`Show banner ${i + 1}`}
+                aria-current={i === current ? 'true' : undefined}
+                onClick={() => setCurrent(i)}
+                className={`rounded-full transition-all ${i === current
+                  ? 'h-1 w-5 bg-white sm:h-2 sm:w-7'
+                  : 'h-1 w-3 bg-white/45 hover:bg-white/80 sm:h-2 sm:w-2'}`}
+              />
             ))}
           </div>
         )}

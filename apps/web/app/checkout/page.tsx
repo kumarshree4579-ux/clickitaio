@@ -6,6 +6,7 @@ import DeliveryMap from '../../components/DeliveryMap';
 
 import API from '../../lib/api';
 import { apiFetch } from '../../lib/apiFetch';
+import { showAlert } from '@ecom/shared/dialog';
 
 interface CartItem { _id: string; name: string; price: number; image?: string; qty: number; }
 interface Address { _id?: string; name: string; phone: string; line1: string; line2?: string; city: string; state: string; pincode: string; country: string; location?: { lat: number; lng: number }; isDefault?: boolean }
@@ -91,7 +92,7 @@ export default function CheckoutPage() {
 
   async function saveNewAddress() {
     if (!newAddr.location) {
-      alert('Please select a map location before saving your address.');
+      void showAlert('Please select a map location before saving your address.', 'Location required');
       return;
     }
     const isEdit = !!newAddr._id;
@@ -102,7 +103,7 @@ export default function CheckoutPage() {
     });
     const saved = await res.json();
     if (!res.ok) {
-      alert(saved.error || "We couldn't save your address. Please try again.");
+      void showAlert(saved.error || "We couldn't save your address. Please try again.", 'Could not save address');
       return;
     }
     if (isEdit) {

@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { showAlert } from '@ecom/shared/dialog';
 import { exportToCSV } from '../../../lib/exportCsv';
 import API from '../../../lib/api';
 const token = () => localStorage.getItem('token');
@@ -42,7 +43,7 @@ export default function InventoryPage() {
       body: JSON.stringify({ qty: Number(adjQty), note: adjNote, type: adjType }),
     });
     setSaving(false);
-    if (!res.ok) { const e = await res.json(); alert(e.error); return; }
+    if (!res.ok) { const e = await res.json(); void showAlert(e.error, 'Could not update inventory'); return; }
     const { product, movement } = await res.json();
     setSelected({ ...selected, stock: product.stock });
     setMovements(m => [{ _id: Date.now().toString(), type: adjType, qty: Number(adjQty), before: movement.before, after: movement.after, note: adjNote, reference: '', createdAt: new Date().toISOString() }, ...m]);

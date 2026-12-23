@@ -1,5 +1,6 @@
 'use client';
 import { useState, useRef, useCallback, useEffect } from 'react';
+import { showAlert, showConfirm } from '@ecom/shared/dialog';
 import ReactCrop, { Crop, PixelCrop, centerCrop, makeAspectCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 import API from '../../../lib/api';
@@ -210,7 +211,7 @@ export default function ThemeEditor({ initialTheme, initialBgImage, savedThemes 
       setDraft(d => ({ ...d, backgroundImage: data.url }));
       setImgSrc(''); // Close modal
     } catch (e: any) {
-      alert(e.message || 'Failed to crop/upload image');
+      void showAlert(e.message || 'Failed to crop/upload image', 'Image upload failed');
     } finally {
       setUploadingImage(false);
     }
@@ -262,8 +263,8 @@ export default function ThemeEditor({ initialTheme, initialBgImage, savedThemes 
     });
   };
 
-  const removeFromLibrary = (themeName: string) => {
-    if (!confirm(`Delete saved theme "${themeName}" from library?`)) return;
+  const removeFromLibrary = async (themeName: string) => {
+    if (!await showConfirm(`Delete saved theme "${themeName}" from library?`, 'Delete saved theme?')) return;
     const updated = themesList.filter((t: any) => t.name !== themeName);
     setThemesList(updated);
     onSave({ savedThemes: updated });

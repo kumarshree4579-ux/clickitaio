@@ -18,6 +18,17 @@ export default function Header({ topbarTabs }: { topbarTabs: TopbarTab[] }) {
   const [user, setUser] = useState<{ name?: string; email: string } | null>(null);
   const [search, setSearch] = useState('');
   const { addressString, isServiceable, serviceabilityMessage, openPrompt } = useLocation();
+  const pathname = usePathname();
+
+  // Restore search query from URL when landing on /products
+  useEffect(() => {
+    if (pathname === '/products' || pathname.startsWith('/products')) {
+      const q = new URLSearchParams(window.location.search).get('q') || '';
+      setSearch(q);
+    } else {
+      setSearch('');
+    }
+  }, [pathname]);
   const [suggestions, setSuggestions] = useState<SuggestGroup[]>([]);
   const [showSuggest, setShowSuggest] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -89,7 +100,7 @@ export default function Header({ topbarTabs }: { topbarTabs: TopbarTab[] }) {
     if (selectedProductId) params.set('selected', selectedProductId);
     router.push(`/products?${params.toString()}`);
     setShowSuggest(false);
-    setSearch('');
+    // Don't clear search — keep it visible while user is on results page
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
@@ -99,7 +110,6 @@ export default function Header({ topbarTabs }: { topbarTabs: TopbarTab[] }) {
     if (e.key === 'Escape') { setShowSuggest(false); setActiveIdx(-1); }
   }
 
-  const pathname = usePathname();
   const isCategoryRoute = pathname === '/categories' || pathname.startsWith('/categories/');
   const hasTopbarTabs = pathname === '/'
     || ['/products', '/categories'].some(route => pathname === route || pathname.startsWith(`${route}/`));

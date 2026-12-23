@@ -52,7 +52,13 @@ router.get('/', async (req: Request, res: Response) => {
       filter.$or = [{ images: { $size: 0 } }, { images: { $exists: false } }];
     }
     const [items, total] = await Promise.all([
-      Product.find(filter).populate('category', 'name slug').populate('subCategory', 'name slug').populate('brand', 'name').skip(skip).limit(parseInt(limit)).sort({ createdAt: -1 }),
+      Product.find(filter, q ? { score: { $meta: 'textScore' } } : {})
+        .populate('category', 'name slug')
+        .populate('subCategory', 'name slug')
+        .populate('brand', 'name')
+        .skip(skip)
+        .limit(parseInt(limit))
+        .sort(q ? { score: { $meta: 'textScore' }, createdAt: -1 } : { createdAt: -1 }),
       Product.countDocuments(filter),
     ]);
 
@@ -108,37 +114,50 @@ router.get('/suggest', async (req: Request, res: Response) => {
   const { q } = req.query as any;
   if (!q || String(q).trim().length < 2) return res.json([]);
   try {
-    const regex = new RegExp(String(q).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-    const products = await Product.find(
-      { status: 'active', $or: [{ name: regex }, { tags: regex }] },
-      'name slug images category sellingPrice mrp'
-    ).populate('category', 'name').limit(24).lean();
+    const term = String(q).trim();
+    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const exactRegex = new RegExp(`^${escaped}`, 'i');   // starts with query
+    const wordRegex  = new RegExp(`\\b${escaped}`, 'i'); // word boundary match
+    const anyRegex   = new RegExp(escaped, 'i');          // anywhere match
 
-    // Group by category, max 3 per category
+    const products = await Product.find(
+      { status: 'active', $or: [{ name: anyRegex }, { tags: anyRegex }] },
+      'name slug images category sellingPrice mrp'
+    ).populate('category', 'name').limit(40).lean();
+
+    // Score each product: 3 = starts with query, 2 = word boundary, 1 = partial
+    const scored = products.map(p => {
+      let score = 1;
+      if (exactRegex.test(p.name)) score = 3;
+      else if (wordRegex.test(p.name)) score = 2;
+      return { p, score };
+    });
+    scored.sort((a, b) => b.score - a.score);
+
+    // Group by category preserving relevance order, max 3 per category
     const groups: Record<string, { categoryName: string; items: any[] }> = {};
-    for (const p of products) {
+    const groupOrder: string[] = [];
+    for (const { p } of scored) {
       const cat = p.category as any;
       const key = cat?._id?.toString() || '__none__';
       const label = cat?.name || 'Other';
-      if (!groups[key]) groups[key] = { categoryName: label, items: [] };
+      if (!groups[key]) { groups[key] = { categoryName: label, items: [] }; groupOrder.push(key); }
       if (groups[key].items.length < 3) {
         groups[key].items.push({
-          _id: p._id,
-          name: p.name,
+          _id: p._id, name: p.name,
           image: (p.images as any[])[0]?.url || null,
-          sellingPrice: p.sellingPrice,
-          mrp: p.mrp,
+          sellingPrice: p.sellingPrice, mrp: p.mrp,
         });
       }
     }
 
-    // Cap total at 8
+    // Cap total at 8, preserving relevance group order
     const result: any[] = [];
     let total = 0;
-    for (const g of Object.values(groups)) {
+    for (const key of groupOrder) {
       if (total >= 8) break;
-      const slice = g.items.slice(0, 8 - total);
-      result.push({ categoryName: g.categoryName, items: slice });
+      const slice = groups[key].items.slice(0, 8 - total);
+      result.push({ categoryName: groups[key].categoryName, items: slice });
       total += slice.length;
     }
     return res.json(result);

@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { showConfirm } from '@ecom/shared/dialog';
 import API from '../../../lib/api';
 const token = () => localStorage.getItem('token');
 const STARS = (n: number) => '★'.repeat(n) + '☆'.repeat(5 - n);
@@ -21,7 +22,7 @@ export default function ReviewsPage() {
   }
 
   async function del(id: string) {
-    if (!confirm('Delete review?')) return;
+    if (!await showConfirm('Delete review?', 'Delete review?')) return;
     await fetch(`${API}/reviews/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token()}` } });
     load();
   }

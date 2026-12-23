@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState, useRef } from 'react';
+import { showAlert, showConfirm } from '@ecom/shared/dialog';
 import { apiFetch } from '../../../lib/apiFetch';
 import ThemeEditor from './ThemeEditor';
 import WebPushControl from './WebPushControl';
@@ -56,7 +57,7 @@ export default function SettingsPage() {
   }, []);
 
   async function revokeSession(id: string) {
-    if (!confirm('Log out this device?')) return;
+    if (!await showConfirm('Log out this device?', 'Log out?')) return;
     const res = await apiFetch(`/auth/sessions/${id}`, { method: 'DELETE' });
     if (res.ok) {
       setSessions((s: any) => s.filter((x: any) => x._id !== id));
@@ -152,7 +153,7 @@ export default function SettingsPage() {
 
   function finishZone() {
     const pts = drawingPointsRef.current;
-    if (pts.length < 3) { alert('Draw at least 3 points'); return; }
+    if (pts.length < 3) { void showAlert('Draw at least 3 points', 'Location boundary needed'); return; }
     const name = newZoneName.trim() || `Zone ${(settings.deliveryZones?.length || 0) + 1}`;
     const newZone = { name, coordinates: pts, isActive: true };
     const updated = [...(settings.deliveryZones || []), newZone];

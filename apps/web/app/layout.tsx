@@ -11,6 +11,7 @@ import GlobalLocationPrompt from '../components/GlobalLocationPrompt';
 import RealtimeListener from '../components/RealtimeListener';
 import GlobalHeader from '../components/GlobalHeader';
 import AuthAwareFooter from '../components/AuthAwareFooter';
+import DialogHost from '@ecom/shared/DialogHost';
 
 const geist = Geist({ variable: '--font-geist-sans', subsets: ['latin'] });
 
@@ -91,6 +92,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en" className={`${geist.variable} h-full`} style={themeStyles}>
       <body className="min-h-full flex flex-col bg-gray-50" style={{ backgroundImage: 'var(--bg-image)', backgroundSize: 'cover', backgroundAttachment: 'fixed', backgroundPosition: 'center' }}>
+        <DialogHost>
         {settings?.maintenanceMode ? (
           <main className="flex min-h-screen flex-col items-center justify-center px-6 text-center">
             <Image src="/unnamed.webp" alt="Clickit" width={64} height={64} className="mb-8 h-16 w-16 rounded-2xl object-contain" />
@@ -114,6 +116,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <RealtimeListener />
           </LocationProvider>
         )}
+        </DialogHost>
       </body>
     </html>
   );

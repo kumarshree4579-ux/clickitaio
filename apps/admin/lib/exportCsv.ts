@@ -1,6 +1,8 @@
+import { showAlert } from '@ecom/shared/dialog';
+
 export function exportToCSV(filename: string, data: any[]) {
   if (!data || !data.length) {
-    alert('No data to export');
+    void showAlert('No data to export', 'Nothing to export');
     return;
   }
 

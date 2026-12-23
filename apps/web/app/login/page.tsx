@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import API from '../../lib/api';
+import GenderPicker from '../../components/GenderPicker';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -34,6 +35,22 @@ export default function LoginPage() {
     const t = setTimeout(() => setCountdown(c => c - 1), 1000);
     return () => clearTimeout(t);
   }, [countdown]);
+
+  // APK OTP auto-fill — triggered when OTP step starts
+  useEffect(() => {
+    if (step !== 'otp') return;
+    // Signal native app to start SMS listener
+    if (typeof window !== 'undefined' && (window as any).__clickitRequestOtpHint) {
+      (window as any).__clickitRequestOtpHint();
+    }
+    // Listen for OTP received from native bridge
+    const handler = (e: Event) => {
+      const code = (e as CustomEvent).detail?.otp;
+      if (code && /^\d{6}$/.test(code)) setOtp(code);
+    };
+    window.addEventListener('clickit_otp', handler);
+    return () => window.removeEventListener('clickit_otp', handler);
+  }, [step]);
 
   async function requestOtp(e: React.FormEvent) {
     e.preventDefault();
@@ -286,20 +303,11 @@ export default function LoginPage() {
                     </div>
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <div>
-                        <label htmlFor="signup-gender" className="mb-1.5 block text-sm font-semibold text-gray-700">Gender</label>
-                        <select
+                        <GenderPicker
                           id="signup-gender"
                           value={gender}
-                          onChange={e => setGender(e.target.value)}
-                          required
-                          className="w-full appearance-none rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10"
-                        >
-                          <option value="" disabled>Select gender</option>
-                          <option value="female">Female</option>
-                          <option value="male">Male</option>
-                          <option value="non_binary">Non-binary</option>
-                          <option value="prefer_not_to_say">Prefer not to say</option>
-                        </select>
+                          onChange={setGender}
+                        />
                       </div>
                       <div>
                         <label htmlFor="signup-date-of-birth" className="mb-1.5 block text-sm font-semibold text-gray-700">Date of birth</label>

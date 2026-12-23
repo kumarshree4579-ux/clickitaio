@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { showAlert, showConfirm } from '@ecom/shared/dialog';
 import API from '../../../lib/api';
 const token = () => localStorage.getItem('token');
 const empty = { title: '', slug: '', content: '', metaTitle: '', metaDescription: '', isActive: true };
@@ -109,12 +110,12 @@ export default function AdminPagesPage() {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` },
       body: JSON.stringify(form),
     });
-    if (!res.ok) { const e = await res.json(); alert(e.error); return; }
+    if (!res.ok) { const e = await res.json(); void showAlert(e.error, 'Could not save page'); return; }
     setForm(empty); setEditing(null); setShowForm(false); load();
   }
 
   async function del(id: string) {
-    if (!confirm('Delete page?')) return;
+    if (!await showConfirm('Delete page?', 'Delete page?')) return;
     await fetch(`${API}/pages/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token()}` } });
     load();
   }
@@ -126,13 +127,13 @@ export default function AdminPagesPage() {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        alert(data.error || `Unable to load page (HTTP ${res.status})`);
+        void showAlert(data.error || `Unable to load page (HTTP ${res.status})`, 'Could not load page');
         return;
       }
 
       const page = await res.json();
       if (typeof page.content !== 'string') {
-        alert('Page content is missing from the API response.');
+        void showAlert('Page content is missing from the API response.', 'Could not load page');
         return;
       }
 
@@ -142,7 +143,7 @@ export default function AdminPagesPage() {
       setTab('visual');
     } catch (error) {
       console.error('Failed to load CMS page for editing:', error);
-      alert('Unable to load page content. Please try again.');
+      void showAlert('Unable to load page content. Please try again.', 'Could not load page');
     }
   }
 

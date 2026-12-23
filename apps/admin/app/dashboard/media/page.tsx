@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState, useCallback } from 'react';
+import { showConfirm } from '@ecom/shared/dialog';
 import { apiFetch } from '../../../lib/apiFetch';
 
 type Filter = 'all' | 'unlinked' | 'linked' | 'multi';
@@ -79,7 +80,7 @@ export default function MediaGalleryPage() {
   }
 
   async function bulkDelete() {
-    if (!confirm(`Delete ${selected.size} image(s) from cloud storage? This cannot be undone.`)) return;
+    if (!await showConfirm(`Delete ${selected.size} image(s) from cloud storage? This cannot be undone.`, 'Delete images?')) return;
     setDeleting(true);
     
     const idsArray = Array.from(selected);
