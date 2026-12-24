@@ -481,7 +481,6 @@ export default function SettingsPage() {
             </div>
           </div>
         </div>
-
         <div className={activeTab === 'general' ? 'block' : 'hidden'}>
           <div className="space-y-5 sm:space-y-6">
 
