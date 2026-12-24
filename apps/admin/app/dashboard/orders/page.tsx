@@ -882,8 +882,13 @@ function OrdersContent() {
       {/* ETA Modal */}
       {etaModal && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/50 p-3 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => setEtaModal(false)}>
-          <div role="dialog" aria-modal="true" aria-labelledby="delivery-eta-title" className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-t-3xl bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-2xl sm:p-6" onClick={event => event.stopPropagation()}>
-            <h3 id="delivery-eta-title" className="text-lg font-extrabold text-gray-900 mb-1">Set Delivery ETA</h3>
+          <div role="dialog" aria-modal="true" aria-labelledby="delivery-eta-title" className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-2xl sm:p-6" onClick={event => event.stopPropagation()}>
+            <div className="flex items-start justify-between mb-1">
+              <h3 id="delivery-eta-title" className="text-lg font-extrabold text-gray-900">Set Delivery ETA</h3>
+              <button onClick={() => setEtaModal(false)} className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors" aria-label="Close">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
             <p className="text-sm text-gray-500 mb-5">How many minutes until delivery? This will be sent to the customer.</p>
             <div className="grid grid-cols-3 gap-2 mb-4">
               {['15', '30', '45', '60', '90', '120'].map(m => (
@@ -891,19 +896,28 @@ function OrdersContent() {
                   className={`py-2.5 rounded-xl text-sm font-bold border transition-all ${
                     etaMinutes === m ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-gray-50 text-gray-700 border-gray-200 hover:border-emerald-300'
                   }`}>
-                  {Number(m) >= 60 ? `${Number(m)/60}hr` : `${m} min`}
+                  {Number(m) >= 60 ? `${Number(m) / 60} hr` : `${m} min`}
                 </button>
               ))}
             </div>
-            <div className="flex items-center gap-2 mb-5">
+            <div className="flex items-center gap-2 mb-2">
               <input
-                type="number" min="5" max="300" value={etaMinutes}
+                type="number" min="1" max="300" value={etaMinutes}
                 onChange={e => setEtaMinutes(e.target.value)}
                 className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm font-semibold text-gray-800 focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
                 placeholder="Custom minutes"
               />
               <span className="text-sm text-gray-500 shrink-0">min</span>
             </div>
+            {etaMinutes && Number.isFinite(Number(etaMinutes)) && Number(etaMinutes) >= 1 && (
+              <p className="text-xs text-emerald-700 font-semibold bg-emerald-50 px-3 py-2 rounded-lg mb-4">
+                Customer will see: <span className="font-extrabold">
+                  {Number(etaMinutes) >= 60
+                    ? `${Math.floor(Number(etaMinutes) / 60)} hr${Number(etaMinutes) % 60 > 0 ? ` ${Number(etaMinutes) % 60} min` : ''}`
+                    : `${etaMinutes} min`}
+                </span>
+              </p>
+            )}
             <div className="flex gap-3">
               <button onClick={() => setEtaModal(false)} className="min-h-11 flex-1 border border-gray-200 rounded-xl py-2.5 text-sm font-semibold text-gray-600 hover:bg-gray-50">Cancel</button>
               <button
