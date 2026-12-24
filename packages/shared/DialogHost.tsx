@@ -66,7 +66,7 @@ export default function DialogHost({ children }: { children: ReactNode }) {
                 className={`flex-1 rounded-xl px-4 py-3 text-sm font-bold text-white shadow-sm ${
                   dialog.title?.toLowerCase().includes('delete')
                     ? 'bg-red-500 hover:bg-red-600'
-                    : 'bg-primary hover:bg-primary-dark'
+                    : 'bg-emerald-600 hover:bg-emerald-700'
                 }`}
               >
                 {dialog.kind === 'confirm' ? 'Continue' : 'Got it'}
