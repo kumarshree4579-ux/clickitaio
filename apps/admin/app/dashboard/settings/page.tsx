@@ -1,11 +1,26 @@
 'use client';
-import { useCallback, useEffect, useState, useRef } from 'react';
+import { useCallback, useEffect, useState, useRef, type ReactNode } from 'react';
 import { showAlert, showConfirm } from '@ecom/shared/dialog';
 import { apiFetch } from '../../../lib/apiFetch';
 import ThemeEditor from './ThemeEditor';
 import WebPushControl from './WebPushControl';
 
 const DEFAULT_CENTER = { lat: 20.5937, lng: 78.9629 };
+
+interface SettingsCardProps {
+  title: string;
+  desc?: string;
+  children: ReactNode;
+  extra?: ReactNode;
+}
+
+interface AdminSession {
+  _id: string;
+  ip: string;
+  userAgent: string;
+  createdAt: string;
+  isCurrent: boolean;
+}
 
 function formatETA(minutes: number) {
   if (minutes < 60) return `${minutes} min`;
@@ -14,25 +29,27 @@ function formatETA(minutes: number) {
   return m > 0 ? `${h} hr ${m} min` : `${h} hr`;
 }
 const inp = 'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 transition-colors';
-const Card = ({ title, desc, children, extra }: any) => (
-  <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-    <div className="px-5 py-4 border-b border-gray-50 flex items-center justify-between bg-gray-50/50">
+const Card = ({ title, desc, children, extra }: SettingsCardProps) => (
+  <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/40">
+    <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/70 px-4 py-4 sm:px-6">
       <div>
-        <h2 className="font-semibold text-gray-800 text-sm">{title}</h2>
-        {desc && <p className="text-xs text-gray-500 mt-0.5">{desc}</p>}
+        <h2 className="text-sm font-bold tracking-tight text-slate-900">{title}</h2>
+        {desc && <p className="mt-1 text-xs leading-5 text-slate-500">{desc}</p>}
       </div>
-      {extra && <div>{extra}</div>}
+      {extra && <div className="shrink-0">{extra}</div>}
     </div>
-    <div className="p-5">{children}</div>
-  </div>
+    <div className="p-4 sm:p-6">{children}</div>
+  </section>
 );
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState<any>(null);
+  const [settingsError, setSettingsError] = useState('');
+  const [settingsRetry, setSettingsRetry] = useState(0);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState('');
-  const [sessions, setSessions] = useState([]);
+  const [sessions, setSessions] = useState<AdminSession[]>([]);
   const [drawingZone, setDrawingZone] = useState(false);
   const [newZoneName, setNewZoneName] = useState('');
   const [drawPointCount, setDrawPointCount] = useState(0);
@@ -52,16 +69,31 @@ export default function SettingsPage() {
 
   useEffect(() => {
     apiFetch(`/settings`)
-      .then(r => r.json()).then(setSettings);
+      .then(async response => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(typeof data.error === 'string' ? data.error : 'Could not load store settings.');
+        }
+        setSettings(data);
+        setSettingsError('');
+      })
+      .catch(error => {
+        console.error('Could not load store settings:', error);
+        setSettingsError(error instanceof Error ? error.message : 'Could not load store settings.');
+      });
     apiFetch(`/auth/sessions`)
-      .then(r => r.json()).then(setSessions).catch(() => {});
-  }, []);
+      .then(async response => {
+        const data = await response.json().catch(() => []);
+        setSessions(response.ok && Array.isArray(data) ? data : []);
+      })
+      .catch(() => setSessions([]));
+  }, [settingsRetry]);
 
   async function revokeSession(id: string) {
     if (!await showConfirm('Log out this device?', 'Log out?')) return;
     const res = await apiFetch(`/auth/sessions/${id}`, { method: 'DELETE' });
     if (res.ok) {
-      setSessions((s: any) => s.filter((x: any) => x._id !== id));
+      setSessions(current => current.filter(session => session._id !== id));
       if (id === 'current') {
         window.location.reload();
       }
@@ -260,34 +292,60 @@ export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState('general');
 
 
-  if (!settings) return <div className="flex items-center justify-center h-64"><div className="animate-spin w-8 h-8 border-4 border-indigo-600 border-t-transparent rounded-full" /></div>;
+  if (!settings) {
+    if (settingsError) {
+      return (
+        <div className="mx-auto flex min-h-64 max-w-xl flex-col items-center justify-center rounded-2xl border border-red-100 bg-white p-6 text-center shadow-sm sm:p-8">
+          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-xl" aria-hidden="true">!</div>
+          <h1 className="text-lg font-bold text-slate-900">Settings could not be loaded</h1>
+          <p className="mt-2 text-sm leading-6 text-slate-600">{settingsError}</p>
+          <button
+            type="button"
+            onClick={() => setSettingsRetry(value => value + 1)}
+            className="mt-5 min-h-11 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-indigo-700"
+          >
+            Try again
+          </button>
+        </div>
+      );
+    }
+    return <div className="flex h-64 items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-4 border-indigo-600 border-t-transparent" /></div>;
+  }
 
   return (
-    <div className="max-w-6xl mx-auto pb-12">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 py-4 border-b border-gray-200">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold text-gray-900">Store Settings</h1>
-            {/* Minimal Auto-Save Indicator */}
-            <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] uppercase tracking-wider font-bold transition-colors ${
-              saving ? 'bg-amber-100 text-amber-700' : saved ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-500'
-            }`}>
-              {saving ? (
-                <><div className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin" /> Saving...</>
-              ) : saved ? (
-                <><svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg> Saved</>
-              ) : (
-                <><svg className="w-3 h-3 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg> Up to date</>
-              )}
+    <div className="mx-auto w-full max-w-7xl space-y-5 pb-12 sm:space-y-7">
+      <header className="overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-white to-indigo-50/70 shadow-sm">
+        <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6 lg:p-7">
+          <div className="flex min-w-0 items-start gap-3 sm:gap-4">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-lg shadow-indigo-600/20 sm:h-12 sm:w-12">
+              <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 8V4m0 0L9.5 6.5M12 4l2.5 2.5M5 12h14M7 12v7h10v-7" />
+              </svg>
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-indigo-600">Systems · Settings</p>
+              <h1 className="mt-1 text-xl font-black tracking-tight text-slate-950 sm:text-2xl">Store settings</h1>
+              <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500 sm:text-sm">Manage checkout, delivery, appearance, and admin preferences from one place.</p>
             </div>
           </div>
-          <p className="text-sm text-gray-500 mt-1">Manage storefront availability, delivery, appearance, and admin preferences. Auto-saves as you type.</p>
+          <div className={`inline-flex min-h-10 items-center gap-2 self-start rounded-xl border px-3 py-2 text-xs font-bold sm:self-auto ${
+            saving ? 'border-amber-200 bg-amber-50 text-amber-800' : saveError ? 'border-red-200 bg-red-50 text-red-700' : saved ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-600'
+          }`} role="status" aria-live="polite">
+              {saving ? (
+                <><div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" /> Saving changes</>
+              ) : saveError ? (
+                <><span className="h-2 w-2 rounded-full bg-red-500" /> Save failed</>
+              ) : saved ? (
+                <><svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="m5 12 4 4L19 6" /></svg> All changes saved</>
+              ) : (
+                <><span className="h-2 w-2 rounded-full bg-emerald-500" /> Auto-save on</>
+              )}
+          </div>
         </div>
-      </div>
+      </header>
 
-      {/* Settings sections */}
-      <div className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <nav aria-label="Settings sections" className="-mx-1 overflow-x-auto px-1 pb-1">
+        <div className="flex min-w-max gap-2 sm:grid sm:min-w-0 sm:grid-cols-4 sm:gap-3">
         {[
           { id: 'delivery', name: 'Delivery Areas', description: 'Map and service zones', icon: '📍' },
           { id: 'general', name: 'Store Setup', description: 'Payments, status and pricing', icon: '⚙️' },
@@ -298,28 +356,29 @@ export default function SettingsPage() {
             key={t.id}
             onClick={() => setActiveTab(t.id)}
             aria-pressed={activeTab === t.id}
-            className={`flex min-h-[76px] items-center gap-3 rounded-xl border px-3 py-3 text-left transition-all ${
+            className={`flex min-h-14 min-w-[154px] items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-all sm:min-h-[76px] sm:min-w-0 sm:gap-3 sm:px-3 sm:py-3 ${
               activeTab === t.id
                 ? 'border-indigo-200 bg-white text-indigo-700 shadow-sm ring-1 ring-indigo-100'
-                : 'border-gray-200 bg-white/70 text-gray-600 hover:border-gray-300 hover:bg-white'
+                : 'border-slate-200 bg-white/80 text-slate-600 hover:border-indigo-200 hover:bg-white'
             }`}
           >
-            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-lg ${activeTab === t.id ? 'bg-indigo-50' : 'bg-gray-100'}`}>{t.icon}</span>
+            <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-base sm:h-10 sm:w-10 sm:rounded-xl sm:text-lg ${activeTab === t.id ? 'bg-indigo-50' : 'bg-slate-100'}`}>{t.icon}</span>
             <span className="min-w-0">
-              <span className="block truncate text-sm font-bold">{t.name}</span>
-              <span className="mt-0.5 block text-[11px] leading-4 text-gray-500">{t.description}</span>
+              <span className="block truncate text-xs font-bold sm:text-sm">{t.name}</span>
+              <span className="mt-0.5 hidden truncate text-[11px] leading-4 text-slate-500 sm:block">{t.description}</span>
             </span>
           </button>
         ))}
-      </div>
+        </div>
+      </nav>
 
-      <div className="w-full">
+      <div className="min-w-0">
         <div className={activeTab === 'delivery' ? 'block' : 'hidden'}>
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 lg:gap-8">
             <div className="xl:col-span-2 space-y-6">
               {/* Map */}
-              <div className={`bg-white rounded-2xl border transition-all duration-300 overflow-hidden ${drawingZone ? 'border-indigo-400 shadow-[0_0_0_4px_rgba(99,102,241,0.1)]' : 'border-gray-200 shadow-sm'}`}>
-                <div className={`px-6 py-5 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${drawingZone ? 'bg-indigo-50/50 border-indigo-100' : 'bg-gray-50/30 border-gray-100'}`}>
+              <div className={`overflow-hidden rounded-2xl border bg-white transition-all duration-300 ${drawingZone ? 'border-indigo-400 shadow-[0_0_0_4px_rgba(99,102,241,0.1)]' : 'border-slate-200 shadow-sm'}`}>
+              <div className={`flex flex-col justify-between gap-4 border-b px-4 py-4 sm:flex-row sm:items-center sm:px-6 sm:py-5 ${drawingZone ? 'border-indigo-100 bg-indigo-50/50' : 'border-slate-100 bg-slate-50/50'}`}>
                   <div>
                     <h2 className="font-bold text-gray-900 text-base">{drawingZone ? 'Drawing Mode Active' : 'Service Area Map'}</h2>
                     <p className="text-sm text-gray-500 mt-1">
@@ -329,7 +388,7 @@ export default function SettingsPage() {
                     </p>
                   </div>
                   
-                  <div className="flex gap-2 shrink-0">
+                  <div className="flex shrink-0 flex-wrap gap-2">
                     {!drawingZone ? (
                       <button onClick={() => setDrawingZone(true)}
                         className="bg-indigo-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold hover:bg-indigo-700 shadow-sm flex items-center gap-2 transition-transform active:scale-95">
@@ -337,7 +396,7 @@ export default function SettingsPage() {
                         Draw New Zone
                       </button>
                     ) : (
-                      <div className="flex items-center gap-3 bg-white p-1.5 rounded-xl border border-indigo-100 shadow-sm">
+                      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-indigo-100 bg-white p-1.5 shadow-sm sm:gap-3">
                         <input placeholder="Name this zone..." value={newZoneName} onChange={e => setNewZoneName(e.target.value)}
                           className="border-none bg-gray-50 rounded-lg px-3 py-2 text-sm w-40 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-medium" autoFocus />
                         <span className="text-xs font-bold text-indigo-400 bg-indigo-50 px-2 py-1 rounded-md">{drawPointCount} pts</span>
@@ -355,7 +414,7 @@ export default function SettingsPage() {
                 </div>
                 
                 {/* Map Tools */}
-                <div className="px-6 py-3 border-b border-gray-100 bg-white flex flex-wrap items-center gap-4">
+                <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 bg-white px-4 py-3 sm:gap-4 sm:px-6">
                   <button onClick={useMyLocation} className="flex items-center gap-1.5 px-4 py-2 bg-gray-50 border border-gray-200 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 rounded-xl text-sm font-medium text-gray-700 transition-colors">
                     📍 Find Me
                   </button>
@@ -382,7 +441,7 @@ export default function SettingsPage() {
                   </div>
                 </div>
 
-                <div ref={mapRef} style={{ height: 500 }} className="w-full bg-gray-100 relative z-0" />
+                <div ref={mapRef} style={{ height: 'min(55vh, 500px)', minHeight: 300 }} className="relative z-0 w-full bg-slate-100" />
               </div>
             </div>
 
@@ -424,7 +483,56 @@ export default function SettingsPage() {
         </div>
 
         <div className={activeTab === 'general' ? 'block' : 'hidden'}>
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+          <div className="space-y-5 sm:space-y-6">
+            <Card title="Payment gateway" desc="Control whether customers can pay online at checkout.">
+              <div className={`flex flex-col gap-5 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5 ${settings.isOnlinePaymentEnabled === false ? 'border-amber-200 bg-gradient-to-br from-amber-50 to-white' : 'border-emerald-200 bg-gradient-to-br from-emerald-50 to-white'}`}>
+                <div className="flex min-w-0 items-start gap-3">
+                  <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xl ${settings.isOnlinePaymentEnabled === false ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`} aria-hidden="true">💳</div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-sm font-bold text-slate-900">Online payments</h3>
+                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider ${settings.isOnlinePaymentEnabled === false ? 'bg-amber-200/70 text-amber-900' : 'bg-emerald-200/70 text-emerald-900'}`}>
+                        {settings.isOnlinePaymentEnabled === false ? 'Disabled' : 'Enabled'}
+                      </span>
+                    </div>
+                    <p className="mt-1 max-w-xl text-xs leading-5 text-slate-600 sm:text-sm">
+                      {settings.isOnlinePaymentEnabled === false
+                        ? 'Customers can place orders using cash on delivery. Online payment options are hidden at checkout.'
+                        : 'Customers can pay using UPI, cards, and net banking, or choose cash on delivery.'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-3 border-t border-black/5 pt-4 sm:shrink-0 sm:justify-end sm:border-0 sm:pt-0">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500 sm:hidden">Gateway</span>
+                  <div className="flex items-center gap-3">
+                    <span className={`min-w-[58px] text-right text-xs font-extrabold uppercase tracking-wider ${settings.isOnlinePaymentEnabled === false ? 'text-slate-500' : 'text-emerald-700'}`}>
+                      {settings.isOnlinePaymentEnabled === false ? 'Off' : 'On'}
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={settings.isOnlinePaymentEnabled !== false}
+                      aria-label="Enable online payment gateway"
+                      onClick={() => setSettings((current: any) => ({
+                        ...current,
+                        isOnlinePaymentEnabled: current.isOnlinePaymentEnabled === false,
+                      }))}
+                      className={`relative inline-flex h-9 w-[4.25rem] shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent p-1 transition-colors duration-200 focus:outline-none focus:ring-4 focus:ring-indigo-200 ${settings.isOnlinePaymentEnabled !== false ? 'bg-emerald-600' : 'bg-slate-400'}`}
+                    >
+                      <span className={`pointer-events-none h-7 w-7 rounded-full bg-white shadow-md ring-0 transition-transform duration-200 ${settings.isOnlinePaymentEnabled !== false ? 'translate-x-7' : 'translate-x-0'}`} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-slate-500" role="status" aria-live="polite">
+                  {saving ? 'Saving payment settings…' : saved ? 'Payment settings saved.' : 'Changes save automatically.'}
+                </p>
+                {saveError && <p className="text-xs font-semibold text-red-700" role="alert">{saveError}</p>}
+              </div>
+            </Card>
+
+            <div className="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-2">
             <Card title="Store Availability" desc="Pause the customer-facing storefront while you make updates. The Admin panel stays available.">
               <div className="space-y-4">
                 <div className="flex items-center justify-between gap-4 rounded-lg border border-gray-100 bg-gray-50/50 p-3">
@@ -438,9 +546,9 @@ export default function SettingsPage() {
                     aria-checked={Boolean(settings.maintenanceMode)}
                     aria-label="Maintenance Mode"
                     onClick={() => setSettings((s: any) => ({ ...s, maintenanceMode: !s.maintenanceMode }))}
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 ${settings.maintenanceMode ? 'bg-red-500' : 'bg-gray-200'}`}
+                    className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent p-0.5 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 ${settings.maintenanceMode ? 'bg-red-500' : 'bg-slate-300'}`}
                   >
-                    <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${settings.maintenanceMode ? 'translate-x-5' : 'translate-x-0'}`} />
+                    <span className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow transition duration-200 ${settings.maintenanceMode ? 'translate-x-5' : 'translate-x-0'}`} />
                   </button>
                 </div>
                 <div>
@@ -460,47 +568,14 @@ export default function SettingsPage() {
 
             <Card title="General Setup" desc="Order availability, ETA, and pricing">
               <div className="space-y-4">
-                <div className={`flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 ${settings.isOnlinePaymentEnabled === false ? 'border-amber-200 bg-amber-50/70' : 'border-gray-100 bg-gray-50/50'}`}>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-sm font-medium text-gray-800">Online Payment Gateway</p>
-                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${settings.isOnlinePaymentEnabled === false ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
-                        {settings.isOnlinePaymentEnabled === false ? 'Off' : 'On'}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs text-gray-500">
-                      {settings.isOnlinePaymentEnabled === false
-                        ? 'Off — customers can pay using cash on delivery.'
-                        : 'On — customers can pay online or choose cash on delivery.'}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={settings.isOnlinePaymentEnabled !== false}
-                    aria-label="Online Payment Gateway"
-                    onClick={() => setSettings((current: any) => ({
-                      ...current,
-                      isOnlinePaymentEnabled: current.isOnlinePaymentEnabled === false,
-                    }))}
-                    className={`relative inline-flex h-8 w-14 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 ${settings.isOnlinePaymentEnabled !== false ? 'bg-emerald-500' : 'bg-gray-300'}`}
-                  >
-                    <span className={`pointer-events-none inline-block h-7 w-7 transform rounded-full bg-white shadow transition duration-200 ${settings.isOnlinePaymentEnabled !== false ? 'translate-x-6' : 'translate-x-0'}`} />
-                  </button>
-                </div>
-                <p className="text-xs text-gray-500" role="status">
-                  {saving ? 'Saving settings…' : saved ? 'Settings saved.' : 'Changes save automatically.'}
-                </p>
-                {saveError && <p className="text-sm font-medium text-red-700" role="alert">{saveError}</p>}
-
                 <div className="flex items-center justify-between p-3 rounded-lg border border-gray-100 bg-gray-50/50">
                   <div>
                     <p className="text-sm font-medium text-gray-800">Accept Deliveries</p>
                     <p className="text-xs text-gray-500">Toggle to pause ordering globally</p>
                   </div>
-                  <button onClick={() => setSettings((s: any) => ({ ...s, isDeliveryEnabled: !s.isDeliveryEnabled }))}
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 ${settings.isDeliveryEnabled ? 'bg-emerald-500' : 'bg-gray-200'}`}>
-                    <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${settings.isDeliveryEnabled ? 'translate-x-5' : 'translate-x-0'}`} />
+                  <button type="button" role="switch" aria-checked={Boolean(settings.isDeliveryEnabled)} aria-label="Accept deliveries" onClick={() => setSettings((s: any) => ({ ...s, isDeliveryEnabled: !s.isDeliveryEnabled }))}
+                    className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent p-0.5 transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 ${settings.isDeliveryEnabled ? 'bg-emerald-500' : 'bg-slate-300'}`}>
+                    <span className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${settings.isDeliveryEnabled ? 'translate-x-5' : 'translate-x-0'}`} />
                   </button>
                 </div>
 
@@ -511,7 +586,7 @@ export default function SettingsPage() {
                   <p className="text-xs text-gray-500 mt-1.5">Displayed as: <span className="font-semibold text-indigo-600">{formatETA(settings.estimatedDeliveryMinutes || 45)}</span></p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 border-t border-gray-100 pt-2">
+                <div className="grid grid-cols-1 gap-3 border-t border-gray-100 pt-2 sm:grid-cols-2">
                   <div>
                     <label className="text-xs font-medium text-gray-700 mb-1 block">Delivery Fee (₹)</label>
                     <input type="number" className={inp} value={settings.deliveryCharge ?? 49}
@@ -522,7 +597,7 @@ export default function SettingsPage() {
                     <input type="number" className={inp} value={settings.freeDeliveryAbove ?? 500}
                       onChange={e => setSettings((s: any) => ({ ...s, freeDeliveryAbove: Number(e.target.value) }))} />
                   </div>
-                  <div className="col-span-2">
+                  <div className="sm:col-span-2">
                     <label className="text-xs font-medium text-gray-700 mb-1 block">Minimum Order Amount (₹)</label>
                     <input type="number" className={inp} value={settings.minOrderAmount ?? 0}
                       onChange={e => setSettings((s: any) => ({ ...s, minOrderAmount: Number(e.target.value) }))} />
@@ -562,6 +637,7 @@ export default function SettingsPage() {
                 />
               </Card>
             </div>
+          </div>
           </div>
         </div>
 
@@ -666,7 +742,7 @@ export default function SettingsPage() {
           <div className="max-w-3xl">
             <Card title="Active Devices" desc="Manage devices currently logged into your admin account.">
               <div className="space-y-4">
-                {sessions.map((s: any) => (
+                {sessions.map(s => (
                   <div key={s._id} className="border border-gray-200 rounded-xl p-4 flex items-center justify-between bg-white shadow-sm">
                     <div className="flex items-center gap-4">
                       <div className="w-12 h-12 bg-indigo-50 text-indigo-600 rounded-full flex items-center justify-center text-xl shrink-0">
