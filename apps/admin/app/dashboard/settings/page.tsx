@@ -483,7 +483,6 @@ export default function SettingsPage() {
         </div>
         <div className={activeTab === 'general' ? 'block' : 'hidden'}>
           <div className="space-y-5 sm:space-y-6">
-
             <div className="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-2">
               <Card title="Store Availability" desc="Pause the customer-facing storefront while you make updates. The Admin panel stays available.">
                 <div className="space-y-4">
