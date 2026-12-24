@@ -97,7 +97,7 @@ router.put('/', requireAuth, requireRole('super_admin'), async (req: Request, re
     'estimatedDeliveryMinutes', 'isDeliveryEnabled', 'isOnlinePaymentEnabled',
     'maintenanceMode', 'maintenanceMessage', 'minOrderAmount',
     'freeDeliveryAbove', 'deliveryCharge', 'deliveryMessage', 'unserviceableMessage',
-    'deliveryZones', 'topbarTabs', 'appTheme', 'orderAlertSound', 'orderAlertDuration',
+    'deliveryZones', 'topbarTabs', 'appTheme', 'orderAlertSound', 'orderAlertDuration', 'savedThemes',
   ];
   const safe = Object.fromEntries(Object.entries(req.body).filter(([k]) => ALLOWED.includes(k)));
   let s = await StoreSettings.findOne();

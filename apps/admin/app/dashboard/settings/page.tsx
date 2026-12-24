@@ -484,6 +484,7 @@ export default function SettingsPage() {
 
         <div className={activeTab === 'general' ? 'block' : 'hidden'}>
           <div className="space-y-5 sm:space-y-6">
+
             <Card title="Payment gateway" desc="Control whether customers can pay online at checkout.">
               <div className={`flex flex-col gap-5 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5 ${settings.isOnlinePaymentEnabled === false ? 'border-amber-200 bg-gradient-to-br from-amber-50 to-white' : 'border-emerald-200 bg-gradient-to-br from-emerald-50 to-white'}`}>
                 <div className="flex min-w-0 items-start gap-3">
@@ -515,7 +516,7 @@ export default function SettingsPage() {
                       aria-label="Enable online payment gateway"
                       onClick={() => setSettings((current: any) => ({
                         ...current,
-                        isOnlinePaymentEnabled: current.isOnlinePaymentEnabled === false,
+                        isOnlinePaymentEnabled: current.isOnlinePaymentEnabled === false ? true : false,
                       }))}
                       className={`relative inline-flex h-9 w-[4.25rem] shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent p-1 transition-colors duration-200 focus:outline-none focus:ring-4 focus:ring-indigo-200 ${settings.isOnlinePaymentEnabled !== false ? 'bg-emerald-600' : 'bg-slate-400'}`}
                     >
@@ -533,111 +534,110 @@ export default function SettingsPage() {
             </Card>
 
             <div className="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-2">
-            <Card title="Store Availability" desc="Pause the customer-facing storefront while you make updates. The Admin panel stays available.">
-              <div className="space-y-4">
-                <div className="flex items-center justify-between gap-4 rounded-lg border border-gray-100 bg-gray-50/50 p-3">
-                  <div>
-                    <p className="text-sm font-medium text-gray-800">Maintenance Mode</p>
-                    <p className="text-xs text-gray-500">Visitors will see a maintenance notice instead of the storefront.</p>
+              <Card title="Store Availability" desc="Pause the customer-facing storefront while you make updates. The Admin panel stays available.">
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-4 rounded-lg border border-gray-100 bg-gray-50/50 p-3">
+                    <div>
+                      <p className="text-sm font-medium text-gray-800">Maintenance Mode</p>
+                      <p className="text-xs text-gray-500">Visitors will see a maintenance notice instead of the storefront.</p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={Boolean(settings.maintenanceMode)}
+                      aria-label="Maintenance Mode"
+                      onClick={() => setSettings((s: any) => ({ ...s, maintenanceMode: !s.maintenanceMode }))}
+                      className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent p-0.5 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 ${settings.maintenanceMode ? 'bg-red-500' : 'bg-slate-300'}`}
+                    >
+                      <span className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow transition duration-200 ${settings.maintenanceMode ? 'translate-x-5' : 'translate-x-0'}`} />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={Boolean(settings.maintenanceMode)}
-                    aria-label="Maintenance Mode"
-                    onClick={() => setSettings((s: any) => ({ ...s, maintenanceMode: !s.maintenanceMode }))}
-                    className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent p-0.5 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 ${settings.maintenanceMode ? 'bg-red-500' : 'bg-slate-300'}`}
-                  >
-                    <span className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow transition duration-200 ${settings.maintenanceMode ? 'translate-x-5' : 'translate-x-0'}`} />
-                  </button>
+                  <div>
+                    <label htmlFor="maintenance-message" className="mb-1 block text-xs font-medium text-gray-700">Message shown to visitors</label>
+                    <textarea
+                      id="maintenance-message"
+                      className={inp}
+                      rows={3}
+                      maxLength={300}
+                      value={settings.maintenanceMessage || ''}
+                      onChange={e => setSettings((s: any) => ({ ...s, maintenanceMessage: e.target.value }))}
+                      placeholder="We are temporarily unavailable. Please check back soon."
+                    />
+                  </div>
                 </div>
-                <div>
-                  <label htmlFor="maintenance-message" className="mb-1 block text-xs font-medium text-gray-700">Message shown to visitors</label>
-                  <textarea
-                    id="maintenance-message"
-                    className={inp}
-                    rows={3}
-                    maxLength={300}
-                    value={settings.maintenanceMessage || ''}
-                    onChange={e => setSettings((s: any) => ({ ...s, maintenanceMessage: e.target.value }))}
-                    placeholder="We are temporarily unavailable. Please check back soon."
+              </Card>
+
+              <Card title="General Setup" desc="Order availability, ETA, and pricing">
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between p-3 rounded-lg border border-gray-100 bg-gray-50/50">
+                    <div>
+                      <p className="text-sm font-medium text-gray-800">Accept Deliveries</p>
+                      <p className="text-xs text-gray-500">Toggle to pause ordering globally</p>
+                    </div>
+                    <button type="button" role="switch" aria-checked={Boolean(settings.isDeliveryEnabled)} aria-label="Accept deliveries" onClick={() => setSettings((s: any) => ({ ...s, isDeliveryEnabled: !s.isDeliveryEnabled }))}
+                      className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent p-0.5 transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 ${settings.isDeliveryEnabled ? 'bg-emerald-500' : 'bg-slate-300'}`}>
+                      <span className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${settings.isDeliveryEnabled ? 'translate-x-5' : 'translate-x-0'}`} />
+                    </button>
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-gray-700 mb-1 block">Estimated ETA (minutes)</label>
+                    <input type="number" className={inp} min={1} value={settings.estimatedDeliveryMinutes || 45}
+                      onChange={e => setSettings((s: any) => ({ ...s, estimatedDeliveryMinutes: Number(e.target.value) }))} />
+                    <p className="text-xs text-gray-500 mt-1.5">Displayed as: <span className="font-semibold text-indigo-600">{formatETA(settings.estimatedDeliveryMinutes || 45)}</span></p>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 border-t border-gray-100 pt-2 sm:grid-cols-2">
+                    <div>
+                      <label className="text-xs font-medium text-gray-700 mb-1 block">Delivery Fee (₹)</label>
+                      <input type="number" className={inp} value={settings.deliveryCharge ?? 49}
+                        onChange={e => setSettings((s: any) => ({ ...s, deliveryCharge: Number(e.target.value) }))} />
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-gray-700 mb-1 block">Free Above (₹)</label>
+                      <input type="number" className={inp} value={settings.freeDeliveryAbove ?? 500}
+                        onChange={e => setSettings((s: any) => ({ ...s, freeDeliveryAbove: Number(e.target.value) }))} />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="text-xs font-medium text-gray-700 mb-1 block">Minimum Order Amount (₹)</label>
+                      <input type="number" className={inp} value={settings.minOrderAmount ?? 0}
+                        onChange={e => setSettings((s: any) => ({ ...s, minOrderAmount: Number(e.target.value) }))} />
+                    </div>
+                  </div>
+                </div>
+              </Card>
+
+              <div className="xl:col-span-2">
+                <Card title="Customer Messaging" desc="Custom alerts shown to users">
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <div>
+                      <label className="text-xs font-medium text-gray-700 mb-1 block">Delivery Message <span className="text-gray-400 font-normal">(use {'{time}'} for ETA)</span></label>
+                      <textarea className={inp} rows={2} value={settings.deliveryMessage || ''} onChange={e => setSettings((s: any) => ({ ...s, deliveryMessage: e.target.value }))} />
+                      <p className="text-xs text-gray-500 mt-1.5 bg-gray-50 p-2 rounded border border-gray-100">
+                        Preview: {(settings.deliveryMessage || '').replace('{time}', formatETA(settings.estimatedDeliveryMinutes || 45))}
+                      </p>
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-gray-700 mb-1 block">Unserviceable Area Error</label>
+                      <textarea className={inp} rows={2} value={settings.unserviceableMessage || ''}
+                        onChange={e => setSettings((s: any) => ({ ...s, unserviceableMessage: e.target.value }))} />
+                    </div>
+                  </div>
+                </Card>
+              </div>
+
+              <div className="xl:col-span-2">
+                <Card title="App Theme" desc="Customize web app branding and preview changes live.">
+                  <ThemeEditor
+                    initialTheme={settings.appTheme}
+                    initialBgImage={settings.backgroundImage}
+                    savedThemes={settings.savedThemes}
+                    onSave={(themeUpdates: any) => {
+                      setSettings((s: any) => ({ ...s, ...themeUpdates }));
+                    }}
                   />
-                </div>
+                </Card>
               </div>
-            </Card>
-
-            <Card title="General Setup" desc="Order availability, ETA, and pricing">
-              <div className="space-y-4">
-                <div className="flex items-center justify-between p-3 rounded-lg border border-gray-100 bg-gray-50/50">
-                  <div>
-                    <p className="text-sm font-medium text-gray-800">Accept Deliveries</p>
-                    <p className="text-xs text-gray-500">Toggle to pause ordering globally</p>
-                  </div>
-                  <button type="button" role="switch" aria-checked={Boolean(settings.isDeliveryEnabled)} aria-label="Accept deliveries" onClick={() => setSettings((s: any) => ({ ...s, isDeliveryEnabled: !s.isDeliveryEnabled }))}
-                    className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent p-0.5 transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 ${settings.isDeliveryEnabled ? 'bg-emerald-500' : 'bg-slate-300'}`}>
-                    <span className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${settings.isDeliveryEnabled ? 'translate-x-5' : 'translate-x-0'}`} />
-                  </button>
-                </div>
-
-                <div>
-                  <label className="text-xs font-medium text-gray-700 mb-1 block">Estimated ETA (minutes)</label>
-                  <input type="number" className={inp} min={1} value={settings.estimatedDeliveryMinutes || 45}
-                    onChange={e => setSettings((s: any) => ({ ...s, estimatedDeliveryMinutes: Number(e.target.value) }))} />
-                  <p className="text-xs text-gray-500 mt-1.5">Displayed as: <span className="font-semibold text-indigo-600">{formatETA(settings.estimatedDeliveryMinutes || 45)}</span></p>
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 border-t border-gray-100 pt-2 sm:grid-cols-2">
-                  <div>
-                    <label className="text-xs font-medium text-gray-700 mb-1 block">Delivery Fee (₹)</label>
-                    <input type="number" className={inp} value={settings.deliveryCharge ?? 49}
-                      onChange={e => setSettings((s: any) => ({ ...s, deliveryCharge: Number(e.target.value) }))} />
-                  </div>
-                  <div>
-                    <label className="text-xs font-medium text-gray-700 mb-1 block">Free Above (₹)</label>
-                    <input type="number" className={inp} value={settings.freeDeliveryAbove ?? 500}
-                      onChange={e => setSettings((s: any) => ({ ...s, freeDeliveryAbove: Number(e.target.value) }))} />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="text-xs font-medium text-gray-700 mb-1 block">Minimum Order Amount (₹)</label>
-                    <input type="number" className={inp} value={settings.minOrderAmount ?? 0}
-                      onChange={e => setSettings((s: any) => ({ ...s, minOrderAmount: Number(e.target.value) }))} />
-                  </div>
-                </div>
-              </div>
-            </Card>
-
-            <div className="xl:col-span-2">
-              <Card title="Customer Messaging" desc="Custom alerts shown to users">
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <div>
-                    <label className="text-xs font-medium text-gray-700 mb-1 block">Delivery Message <span className="text-gray-400 font-normal">(use {'{time}'} for ETA)</span></label>
-                    <textarea className={inp} rows={2} value={settings.deliveryMessage || ''} onChange={e => setSettings((s: any) => ({ ...s, deliveryMessage: e.target.value }))} />
-                    <p className="text-xs text-gray-500 mt-1.5 bg-gray-50 p-2 rounded border border-gray-100">
-                      Preview: {(settings.deliveryMessage || '').replace('{time}', formatETA(settings.estimatedDeliveryMinutes || 45))}
-                    </p>
-                  </div>
-                  <div>
-                    <label className="text-xs font-medium text-gray-700 mb-1 block">Unserviceable Area Error</label>
-                    <textarea className={inp} rows={2} value={settings.unserviceableMessage || ''}
-                      onChange={e => setSettings((s: any) => ({ ...s, unserviceableMessage: e.target.value }))} />
-                  </div>
-                </div>
-              </Card>
             </div>
 
-            <div className="xl:col-span-2">
-              <Card title="App Theme" desc="Customize web app branding and preview changes live.">
-                <ThemeEditor
-                  initialTheme={settings.appTheme}
-                  initialBgImage={settings.backgroundImage}
-                  savedThemes={settings.savedThemes}
-                  onSave={(themeUpdates: any) => {
-                    setSettings((s: any) => ({ ...s, ...themeUpdates }));
-                  }}
-                />
-              </Card>
-            </div>
-          </div>
           </div>
         </div>
 
