@@ -485,54 +485,6 @@ export default function SettingsPage() {
         <div className={activeTab === 'general' ? 'block' : 'hidden'}>
           <div className="space-y-5 sm:space-y-6">
 
-            <Card title="Payment gateway" desc="Control whether customers can pay online at checkout.">
-              <div className={`flex flex-col gap-5 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5 ${settings.isOnlinePaymentEnabled === false ? 'border-amber-200 bg-gradient-to-br from-amber-50 to-white' : 'border-emerald-200 bg-gradient-to-br from-emerald-50 to-white'}`}>
-                <div className="flex min-w-0 items-start gap-3">
-                  <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xl ${settings.isOnlinePaymentEnabled === false ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`} aria-hidden="true">💳</div>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-sm font-bold text-slate-900">Online payments</h3>
-                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider ${settings.isOnlinePaymentEnabled === false ? 'bg-amber-200/70 text-amber-900' : 'bg-emerald-200/70 text-emerald-900'}`}>
-                        {settings.isOnlinePaymentEnabled === false ? 'Disabled' : 'Enabled'}
-                      </span>
-                    </div>
-                    <p className="mt-1 max-w-xl text-xs leading-5 text-slate-600 sm:text-sm">
-                      {settings.isOnlinePaymentEnabled === false
-                        ? 'Customers can place orders using cash on delivery. Online payment options are hidden at checkout.'
-                        : 'Customers can pay using UPI, cards, and net banking, or choose cash on delivery.'}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center justify-between gap-3 border-t border-black/5 pt-4 sm:shrink-0 sm:justify-end sm:border-0 sm:pt-0">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500 sm:hidden">Gateway</span>
-                  <div className="flex items-center gap-3">
-                    <span className={`min-w-[58px] text-right text-xs font-extrabold uppercase tracking-wider ${settings.isOnlinePaymentEnabled === false ? 'text-slate-500' : 'text-emerald-700'}`}>
-                      {settings.isOnlinePaymentEnabled === false ? 'Off' : 'On'}
-                    </span>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={settings.isOnlinePaymentEnabled !== false}
-                      aria-label="Enable online payment gateway"
-                      onClick={() => setSettings((current: any) => ({
-                        ...current,
-                        isOnlinePaymentEnabled: current.isOnlinePaymentEnabled === false ? true : false,
-                      }))}
-                      className={`relative inline-flex h-9 w-[4.25rem] shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent p-1 transition-colors duration-200 focus:outline-none focus:ring-4 focus:ring-indigo-200 ${settings.isOnlinePaymentEnabled !== false ? 'bg-emerald-600' : 'bg-slate-400'}`}
-                    >
-                      <span className={`pointer-events-none h-7 w-7 rounded-full bg-white shadow-md ring-0 transition-transform duration-200 ${settings.isOnlinePaymentEnabled !== false ? 'translate-x-7' : 'translate-x-0'}`} />
-                    </button>
-                  </div>
-                </div>
-              </div>
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-slate-500" role="status" aria-live="polite">
-                  {saving ? 'Saving payment settings…' : saved ? 'Payment settings saved.' : 'Changes save automatically.'}
-                </p>
-                {saveError && <p className="text-xs font-semibold text-red-700" role="alert">{saveError}</p>}
-              </div>
-            </Card>
-
             <div className="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-2">
               <Card title="Store Availability" desc="Pause the customer-facing storefront while you make updates. The Admin panel stays available.">
                 <div className="space-y-4">
@@ -569,6 +521,44 @@ export default function SettingsPage() {
 
               <Card title="General Setup" desc="Order availability, ETA, and pricing">
                 <div className="space-y-4">
+                  <div className={`rounded-xl border p-3.5 sm:p-4 ${settings.isOnlinePaymentEnabled === false ? 'border-amber-200 bg-amber-50/70' : 'border-emerald-200 bg-emerald-50/50'}`}>
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-start gap-3">
+                        <span className="mt-0.5 text-lg" aria-hidden="true">💳</span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm font-bold text-slate-900">Online Payment Gateway</p>
+                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${settings.isOnlinePaymentEnabled === false ? 'bg-amber-200 text-amber-900' : 'bg-emerald-200 text-emerald-900'}`}>
+                              {settings.isOnlinePaymentEnabled === false ? 'Off' : 'On'}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs leading-5 text-slate-600">
+                            {settings.isOnlinePaymentEnabled === false
+                              ? 'Customers can pay using cash on delivery.'
+                              : 'Customers can pay online or choose cash on delivery.'}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={settings.isOnlinePaymentEnabled !== false}
+                        aria-label="Enable online payment gateway"
+                        onClick={() => setSettings((current: any) => ({
+                          ...current,
+                          isOnlinePaymentEnabled: current.isOnlinePaymentEnabled === false ? true : false,
+                        }))}
+                        className={`relative inline-flex h-9 w-[4.25rem] shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent p-1 transition-colors duration-200 focus:outline-none focus:ring-4 focus:ring-indigo-200 ${settings.isOnlinePaymentEnabled !== false ? 'bg-emerald-600' : 'bg-slate-400'}`}
+                      >
+                        <span className={`pointer-events-none h-7 w-7 rounded-full bg-white shadow-md transition-transform duration-200 ${settings.isOnlinePaymentEnabled !== false ? 'translate-x-7' : 'translate-x-0'}`} />
+                      </button>
+                    </div>
+                    <p className="mt-2 text-[11px] text-slate-500" role="status" aria-live="polite">
+                      {saving ? 'Saving payment settings…' : saved ? 'Payment setting saved.' : 'Changes save automatically.'}
+                    </p>
+                    {saveError && <p className="mt-1 text-xs font-semibold text-red-700" role="alert">{saveError}</p>}
+                  </div>
+
                   <div className="flex items-center justify-between p-3 rounded-lg border border-gray-100 bg-gray-50/50">
                     <div>
                       <p className="text-sm font-medium text-gray-800">Accept Deliveries</p>
