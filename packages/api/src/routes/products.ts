@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { Types } from 'mongoose';
 import { Category } from '../models/category';
 import { Product } from '../models/product';
+import { CategoryProductOrder } from '../models/categoryProductOrder';
 import { SearchEvent } from '../models/searchEvent';
 import { requireAuth, requireRole, AuthedRequest } from '../middleware/auth';
 import { validate, ProductSchema } from '../utils/validation';
@@ -62,6 +63,26 @@ router.get('/', async (req: Request, res: Response) => {
       Product.countDocuments(filter),
     ]);
 
+    // Apply custom category product order if single category filter
+    let orderedItems = items;
+    if (category && !q) {
+      const singleCatId = filter.category?.$in?.length === 1 ? filter.category.$in[0] : null;
+      if (singleCatId) {
+        const order = await CategoryProductOrder.findOne({ category: singleCatId }).lean();
+        if (order?.productIds?.length) {
+          const idOrder = order.productIds.map((id: any) => id.toString());
+          orderedItems = [...items].sort((a, b) => {
+            const ai = idOrder.indexOf(a._id.toString());
+            const bi = idOrder.indexOf(b._id.toString());
+            if (ai === -1 && bi === -1) return 0;
+            if (ai === -1) return 1;
+            if (bi === -1) return -1;
+            return ai - bi;
+          });
+        }
+      }
+    }
+
     let suggestion: string | null = null;
     if (q && total === 0) {
       const signatures = getSearchSignatures(String(q));
@@ -103,7 +124,7 @@ router.get('/', async (req: Request, res: Response) => {
       }
     }
 
-    return res.json({ items, total, page: parseInt(page), limit: parseInt(limit), suggestion });
+    return res.json({ items: orderedItems, total, page: parseInt(page), limit: parseInt(limit), suggestion });
   } catch (err) {
     return res.status(500).json({ error: 'Server error' });
   }

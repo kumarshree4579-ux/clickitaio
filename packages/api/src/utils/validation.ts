@@ -78,8 +78,11 @@ export const ProductSchema = z.object({
   images: z.array(z.object({ url: z.string().url(), alt: z.string().optional(), public_id: z.string().optional() })).default([]),
   variants: z.array(z.object({
     sku: z.string(),
+    label: z.string().default(''),
     attributes: z.record(z.string(), z.string()),
+    mrp: z.number().min(0).default(0),
     price: z.number().min(0),
+    sellingPrice: z.number().min(0).default(0),
     stock: z.number().int().min(0).default(0),
     image: z.string().nullable().optional(),
     barcode: z.string().nullable().optional(),
@@ -93,6 +96,7 @@ export const CategorySchema = z.object({
   description: z.string().max(500).optional(),
   image: z.string().url().optional().or(z.literal('')),
   isActive: z.boolean().default(true),
+  sortOrder: z.number().int().min(0).default(0),
 });
 
 export const BrandSchema = z.object({
@@ -108,6 +112,7 @@ export const OrderSchema = z.object({
   items: z.array(z.object({
     _id: z.string(),
     qty: z.number().int().positive(),
+    variantSku: z.string().optional(),
   })).min(1),
   address: z.object({
     name: z.string().min(1),

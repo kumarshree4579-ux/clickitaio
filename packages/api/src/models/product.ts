@@ -3,8 +3,11 @@ import { buildProductSearchIndex } from '../utils/productSearch';
 
 export interface IProductVariant {
   sku: string;
+  label: string;
   attributes: Record<string, string>;
+  mrp: number;
   price: number;
+  sellingPrice: number;
   stock: number;
   image?: string;
   barcode?: string;
@@ -63,8 +66,11 @@ const ProductSchema = new Schema<IProduct>({
   minStock: { type: Number, default: 0 },
   variants: [{
     sku: String,
+    label: String,
     attributes: { type: Map, of: String },
+    mrp: { type: Number, default: 0 },
     price: Number,
+    sellingPrice: { type: Number, default: 0 },
     stock: Number,
     image: String,
     barcode: String,

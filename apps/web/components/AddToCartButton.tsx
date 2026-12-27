@@ -5,7 +5,16 @@ import { useLocation } from '../lib/LocationContext';
 import { useRouter } from 'next/navigation';
 
 interface Props {
-  product: { _id: string; name: string; sellingPrice: number; image?: string; stock: number };
+  product: { _id: string; name: string; sellingPrice: number; image?: string; stock: number; variantSku?: string };
+}
+
+interface CartEntry {
+  _id: string;
+  name: string;
+  price: number;
+  image?: string;
+  qty: number;
+  variantSku?: string;
 }
 
 export default function AddToCartButton({ product }: Props) {
@@ -15,27 +24,35 @@ export default function AddToCartButton({ product }: Props) {
 
   useEffect(() => {
     const updateQty = () => {
-      const cart = JSON.parse(localStorage.getItem('cart') || '[]');
-      const item = cart.find((i: any) => i._id === product._id);
+      const cart = JSON.parse(localStorage.getItem('cart') || '[]') as CartEntry[];
+      const item = cart.find(i => i._id === product._id && (i.variantSku || '') === (product.variantSku || ''));
       setQtyInCart(item ? item.qty : 0);
     };
     updateQty();
     window.addEventListener('cart-updated', updateQty);
     return () => window.removeEventListener('cart-updated', updateQty);
-  }, [product._id]);
+  }, [product._id, product.variantSku]);
 
   function updateCart(delta: number) {
     if (isServiceable === false) return;
-    let cart = JSON.parse(localStorage.getItem('cart') || '[]');
-    const idx = cart.findIndex((i: any) => i._id === product._id);
+    const cart = JSON.parse(localStorage.getItem('cart') || '[]') as CartEntry[];
+    const idx = cart.findIndex(i => i._id === product._id && (i.variantSku || '') === (product.variantSku || ''));
     
     if (idx > -1) {
       cart[idx].qty += delta;
+      cart[idx].price = product.sellingPrice;
       if (cart[idx].qty <= 0) {
         cart.splice(idx, 1);
       }
     } else if (delta > 0) {
-      cart.push({ _id: product._id, name: product.name, price: product.sellingPrice, image: product.image, qty: 1 });
+      cart.push({
+        _id: product._id,
+        name: product.name,
+        price: product.sellingPrice,
+        image: product.image,
+        qty: 1,
+        ...(product.variantSku ? { variantSku: product.variantSku } : {}),
+      });
     }
     
     localStorage.setItem('cart', JSON.stringify(cart));

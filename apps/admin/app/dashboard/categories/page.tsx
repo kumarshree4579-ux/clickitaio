@@ -58,6 +58,10 @@ export default function CategoriesPage() {
   const [form, setForm] = useState({ name: '', slug: '', parent: '', description: '', image: '', isActive: true });
   const [editing, setEditing] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [reorderMode, setReorderMode] = useState<null | 'top' | string>(null);
+  const [reorderList, setReorderList] = useState<Category[]>([]);
+  const [savingOrder, setSavingOrder] = useState(false);
+  const dragIdx = useRef<number | null>(null);
 
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -78,6 +82,42 @@ export default function CategoriesPage() {
   async function load() {
     const data = await fetch(`${API}/categories`).then(r => r.json());
     setCats(data);
+  }
+
+  function openReorder(scope: 'top' | string) {
+    const list = scope === 'top'
+      ? cats.filter(c => !c.parent)
+      : cats.filter(c => c.parent && (c.parent as any)._id === scope);
+    setReorderList([...list]);
+    setReorderMode(scope);
+  }
+
+  async function saveOrder() {
+    setSavingOrder(true);
+    try {
+      await fetch(`${API}/categories/reorder`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` },
+        body: JSON.stringify({ ids: reorderList.map(c => c._id) }),
+      });
+      setReorderMode(null);
+      load();
+    } finally {
+      setSavingOrder(false);
+    }
+  }
+
+  function onDragStart(i: number) { dragIdx.current = i; }
+  function onDragOver(e: React.DragEvent, i: number) {
+    e.preventDefault();
+    if (dragIdx.current === null || dragIdx.current === i) return;
+    setReorderList(prev => {
+      const next = [...prev];
+      const [moved] = next.splice(dragIdx.current!, 1);
+      next.splice(i, 0, moved);
+      dragIdx.current = i;
+      return next;
+    });
   }
 
   useEffect(() => { load(); }, []);
@@ -274,6 +314,7 @@ export default function CategoriesPage() {
           </td>
           <td className="px-4 py-3 text-right">
             <div className="flex items-center justify-end gap-4">
+              {depth === 0 && <button onClick={() => openReorder(c._id)} className="text-gray-400 hover:text-gray-700 text-sm font-bold transition-colors" title="Reorder subcategories">⇅ Sub</button>}
               <button onClick={() => edit(c)} className="text-indigo-600 hover:text-indigo-900 text-sm font-bold transition-colors">Edit</button>
               <button onClick={() => del(c._id)} className="text-red-500 hover:text-red-700 text-sm font-bold transition-colors">Delete</button>
             </div>
@@ -295,6 +336,10 @@ export default function CategoriesPage() {
           </button>
           <button onClick={toggleExpandAll} className="px-4 py-2 rounded-xl text-sm font-bold border border-gray-200 text-gray-700 hover:bg-gray-50 bg-white shadow-sm transition-all">
             {isExpandAll ? 'Collapse All' : 'Expand All'}
+          </button>
+          <button onClick={() => openReorder('top')} className="px-4 py-2 rounded-xl text-sm font-bold border border-gray-200 text-gray-700 hover:bg-gray-50 bg-white shadow-sm transition-all flex items-center gap-2">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" /></svg>
+            Reorder
           </button>
           <button onClick={() => { setShowForm(true); setEditing(null); setForm({ name: '', slug: '', parent: '', description: '', image: '', isActive: true }); }}
             className="bg-indigo-600 text-white px-5 py-2 rounded-xl text-sm font-bold hover:bg-indigo-700 shadow-md shadow-indigo-200 transition-all">
@@ -458,6 +503,40 @@ export default function CategoriesPage() {
                 }} 
                 className="flex-1 bg-white border border-gray-200 px-4 py-3 rounded-xl text-sm font-bold text-gray-700 hover:bg-gray-50 shadow-sm transition-all"
               >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Reorder Modal */}
+      {reorderMode !== null && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/50 backdrop-blur-sm">
+          <div className="bg-white rounded-3xl shadow-2xl p-6 w-full max-w-md border border-gray-100">
+            <h2 className="text-lg font-extrabold text-gray-900 mb-1">
+              {reorderMode === 'top' ? 'Reorder Top-Level Categories' : 'Reorder Subcategories'}
+            </h2>
+            <p className="text-xs text-gray-400 mb-4">Drag rows to set display order</p>
+            <div className="space-y-2 max-h-96 overflow-y-auto">
+              {reorderList.map((c, i) => (
+                <div key={c._id}
+                  draggable
+                  onDragStart={() => onDragStart(i)}
+                  onDragOver={e => onDragOver(e, i)}
+                  className="flex items-center gap-3 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 cursor-grab active:cursor-grabbing select-none">
+                  <svg className="w-4 h-4 text-gray-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" /></svg>
+                  {c.image && <img src={c.image} alt={c.name} className="w-8 h-8 rounded-lg object-cover shrink-0" />}
+                  <span className="text-sm font-semibold text-gray-800">{c.name}</span>
+                  <span className="ml-auto text-xs text-gray-400 font-mono">#{i + 1}</span>
+                </div>
+              ))}
+            </div>
+            <div className="flex gap-3 mt-5">
+              <button onClick={saveOrder} disabled={savingOrder} className="flex-1 bg-indigo-600 text-white px-4 py-2.5 rounded-xl text-sm font-bold hover:bg-indigo-700 disabled:opacity-50">
+                {savingOrder ? 'Saving...' : 'Save Order'}
+              </button>
+              <button onClick={() => setReorderMode(null)} className="flex-1 bg-white border border-gray-200 px-4 py-2.5 rounded-xl text-sm font-bold text-gray-700 hover:bg-gray-50">
                 Cancel
               </button>
             </div>

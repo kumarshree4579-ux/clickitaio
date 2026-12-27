@@ -62,9 +62,28 @@ router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, 
     for (const item of items) {
       const product = await Product.findById(item._id);
       if (!product) return res.status(400).json({ error: 'One or more items in your cart are no longer available. Please review your cart and try again.' });
-      if (product.stock < item.qty) return res.status(400).json({ error: `Insufficient stock for ${product.name}` });
-      orderItems.push({ product: product._id, name: product.name, sku: product.sku, image: product.images[0]?.url, price: product.sellingPrice, mrp: product.mrp, qty: item.qty });
-      subtotal += product.sellingPrice * item.qty;
+      const variant = item.variantSku
+        ? product.variants.find(candidate => candidate.sku === item.variantSku)
+        : undefined;
+      if (item.variantSku && !variant) {
+        return res.status(400).json({ error: `The selected option for ${product.name} is no longer available.` });
+      }
+      const stock = variant ? variant.stock : product.stock;
+      if (stock < item.qty) return res.status(400).json({ error: `Insufficient stock for ${product.name}` });
+      const price = variant ? variant.sellingPrice || variant.price : product.sellingPrice;
+      const mrp = variant?.mrp || product.mrp;
+      const name = variant?.label ? `${product.name} (${variant.label})` : product.name;
+      orderItems.push({
+        product: product._id,
+        name,
+        sku: variant?.sku || product.sku,
+        ...(variant ? { variantSku: variant.sku } : {}),
+        image: variant?.image || product.images[0]?.url,
+        price,
+        mrp,
+        qty: item.qty,
+      });
+      subtotal += price * item.qty;
     }
 
     const shippingCharge = subtotal >= 500 ? 0 : 49;
@@ -98,13 +117,31 @@ router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, 
 
     if (paymentMethod === 'cod') {
       for (const item of items) {
-        const updated = await Product.findOneAndUpdate(
-          { _id: item._id, stock: { $gte: item.qty } },
-          { $inc: { stock: -item.qty } },
-          { new: true },
-        );
+        const updated = item.variantSku
+          ? await Product.findOneAndUpdate(
+            { _id: item._id, variants: { $elemMatch: { sku: item.variantSku, stock: { $gte: item.qty } } } },
+            { $inc: { 'variants.$.stock': -item.qty } },
+            { new: true },
+          )
+          : await Product.findOneAndUpdate(
+            { _id: item._id, stock: { $gte: item.qty } },
+            { $inc: { stock: -item.qty } },
+            { new: true },
+          );
         if (!updated) return res.status(409).json({ error: `Insufficient stock for one or more items. Please review your cart.` });
-        await StockMovement.create({ product: item._id, type: 'sale', qty: -item.qty, before: updated.stock + item.qty, after: updated.stock, reference: order.orderNumber, createdBy: req.user!.sub });
+        const updatedVariant = item.variantSku
+          ? updated.variants.find(candidate => candidate.sku === item.variantSku)
+          : undefined;
+        const after = updatedVariant ? updatedVariant.stock : updated.stock;
+        await StockMovement.create({
+          product: item._id,
+          type: 'sale',
+          qty: -item.qty,
+          before: after + item.qty,
+          after,
+          reference: order.orderNumber,
+          createdBy: req.user!.sub,
+        });
       }
     }
 
@@ -187,10 +224,28 @@ router.post('/verify-payment', requireAuth, async (req: AuthedRequest, res: Resp
     for (const item of order.items) {
       const prod = await Product.findById(item.product);
       if (prod) {
-        const before = prod.stock;
+        const variant = item.variantSku
+          ? prod.variants.find(candidate => candidate.sku === item.variantSku)
+          : undefined;
+        const before = variant ? variant.stock : prod.stock;
         const after = Math.max(0, before - item.qty);
-        await Product.findByIdAndUpdate(item.product, { stock: after });
-        await StockMovement.create({ product: item.product, type: 'sale', qty: -item.qty, before, after, reference: order.orderNumber, createdBy: order.customer });
+        if (item.variantSku) {
+          await Product.findOneAndUpdate(
+            { _id: item.product, variants: { $elemMatch: { sku: item.variantSku } } },
+            { $set: { 'variants.$.stock': after } },
+          );
+        } else {
+          await Product.findByIdAndUpdate(item.product, { stock: after });
+        }
+        await StockMovement.create({
+          product: item.product,
+          type: 'sale',
+          qty: -item.qty,
+          before,
+          after,
+          reference: order.orderNumber,
+          createdBy: order.customer,
+        });
       }
     }
 
@@ -484,7 +539,14 @@ router.put('/:id/cancel', requireAuth, async (req: AuthedRequest, res: Response)
   // Only restore stock if it was actually deducted (COD always deducts; Razorpay only after payment)
   if (order.paymentMethod === 'cod' || order.paymentStatus === 'paid') {
     for (const item of order.items) {
-      await Product.findByIdAndUpdate(item.product, { $inc: { stock: item.qty } });
+      if (item.variantSku) {
+        await Product.findOneAndUpdate(
+          { _id: item.product, variants: { $elemMatch: { sku: item.variantSku } } },
+          { $inc: { 'variants.$.stock': item.qty } },
+        );
+      } else {
+        await Product.findByIdAndUpdate(item.product, { $inc: { stock: item.qty } });
+      }
     }
   }
   order.status = 'cancelled';

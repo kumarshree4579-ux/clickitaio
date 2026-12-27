@@ -1,5 +1,4 @@
-import AddToCartButton from '../../../components/AddToCartButton';
-import WishlistButton from '../../../components/WishlistButton';
+import ProductVariantPurchase from '../../../components/ProductVariantPurchase';
 import ReviewsSection from '../../../components/ReviewsSection';
 import ImageGallery from '../../../components/ImageGallery';
 import RelatedProducts from '../../../components/RelatedProducts';
@@ -10,8 +9,6 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import API from '../../../lib/api';
-const fmt = (n: number) => n.toLocaleString('en-IN');
-
 async function getProduct(id: string) {
   try {
     const res = await fetch(`${API}/products/${id}`, { cache: 'no-store' });
@@ -35,10 +32,6 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
   const [product, reviewStats] = await Promise.all([getProduct(id), getReviewStats(id)]);
   if (!product) notFound();
   const { avg: reviewAvg, count: reviewCount } = reviewStats;
-
-  const discount = product.mrp > product.sellingPrice
-    ? Math.round(((product.mrp - product.sellingPrice) / product.mrp) * 100) : 0;
-  const savings = product.mrp - product.sellingPrice;
 
   const badges = [
     product.isFeatured && { label: 'Featured', cls: 'bg-primary-light text-violet-700' },
@@ -109,45 +102,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                 </div>
               </div>
 
-              {/* Price */}
-              <div className="bg-white rounded-2xl p-3.5 sm:p-4 shadow-sm">
-                <div className="flex flex-wrap items-baseline gap-2">
-                  <span className="text-2xl sm:text-3xl font-bold text-gray-900">₹{fmt(product.sellingPrice)}</span>
-                  {discount > 0 && (
-                    <>
-                      <span className="text-sm sm:text-base text-gray-400 line-through">₹{fmt(product.mrp)}</span>
-                      <span className="bg-rose-500 text-white text-xs font-bold px-2 py-0.5 rounded-full">{discount}% OFF</span>
-                    </>
-                  )}
-                </div>
-                {savings > 0 && <p className="text-xs text-emerald-600 font-semibold mt-1">🎉 You save ₹{fmt(savings)}</p>}
-                {product.gst > 0 && <p className="text-[11px] text-gray-400 mt-0.5">Incl. {product.gst}% GST</p>}
-              </div>
-
-              {/* Stock */}
-              <div className="flex items-center gap-2 px-1">
-                {product.stock > 0 ? (
-                  <>
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                    <span className="text-sm font-medium text-emerald-700">
-                      {product.stock <= 5 ? `⚡ Only ${product.stock} left!` : product.stock <= 10 ? `Only ${product.stock} left` : 'In Stock'}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span className="w-2 h-2 rounded-full bg-red-500 shrink-0" />
-                    <span className="text-sm font-medium text-red-600">Out of Stock</span>
-                  </>
-                )}
-              </div>
-
-              {/* CTA — desktop only, mobile uses sticky bar */}
-              <div className="hidden md:flex gap-3">
-                <div className="flex-1">
-                  <AddToCartButton product={{ _id: product._id, name: product.name, sellingPrice: product.sellingPrice, image: product.images[0]?.url, stock: product.stock }} />
-                </div>
-                <WishlistButton productId={product._id} />
-              </div>
+              <ProductVariantPurchase product={product} />
 
               {/* Short description */}
               {product.shortDescription && (
@@ -229,17 +184,6 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
           </div>
         </div>
 
-        {/* ── Mobile sticky CTA ── */}
-        <div className="fixed bottom-[calc(58px+env(safe-area-inset-bottom))] left-0 right-0 z-40 md:hidden bg-white/95 backdrop-blur-sm border-t border-gray-100 px-3 py-2.5 flex items-center gap-2.5 shadow-[0_-2px_16px_rgba(0,0,0,0.08)]">
-          <div className="shrink-0 min-w-0">
-            <p className="text-sm font-bold text-gray-900 leading-none">₹{fmt(product.sellingPrice)}</p>
-            {discount > 0 && <p className="text-[10px] text-gray-400 line-through mt-0.5">₹{fmt(product.mrp)}</p>}
-          </div>
-          <div className="flex-1 min-w-0">
-            <AddToCartButton product={{ _id: product._id, name: product.name, sellingPrice: product.sellingPrice, image: product.images[0]?.url, stock: product.stock }} />
-          </div>
-          <WishlistButton productId={product._id} />
-        </div>
       </main>
     </>
   );

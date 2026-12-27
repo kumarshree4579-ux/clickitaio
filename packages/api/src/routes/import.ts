@@ -126,10 +126,28 @@ function populatedName(value: unknown): string {
   return '';
 }
 
+function parseVariants(variantsStr: string): any[] {
+  if (!variantsStr) return [];
+  return variantsStr.split('||').map(v => {
+    const parts = v.split(':');
+    // format: label:mrp:sellingPrice:stock:sku:image
+    return {
+      label: parts[0] || '',
+      mrp: parseFloat(parts[1]) || 0,
+      sellingPrice: parseFloat(parts[2]) || 0,
+      price: parseFloat(parts[2]) || 0,
+      stock: parseInt(parts[3]) || 0,
+      sku: parts[4] || parts[0] || '',
+      image: parts.slice(5).join(':') || undefined,
+      attributes: {},
+    };
+  }).filter(v => v.sku || v.label);
+}
+
 router.get('/products/export', requireAuth, requireRole('super_admin', 'inventory_staff'), async (_req: AuthedRequest, res: Response) => {
   try {
     const products = await Product.find({})
-      .select('sku name barcode category subCategory brand mrp sellingPrice costPrice gst stock minStock shortDescription description weight warranty returnPolicy tags images status isFeatured isNewArrival isBestSeller isTrending metaTitle metaDescription')
+      .select('sku name barcode category subCategory brand mrp sellingPrice costPrice gst stock minStock shortDescription description weight warranty returnPolicy tags images status isFeatured isNewArrival isBestSeller isTrending metaTitle metaDescription variants')
       .populate('category', 'name')
       .populate('subCategory', 'name')
       .populate('brand', 'name')
@@ -163,6 +181,7 @@ router.get('/products/export', requireAuth, requireRole('super_admin', 'inventor
       Trending: product.isTrending,
       'Meta Title': product.metaTitle || '',
       'Meta Description': product.metaDescription || '',
+      Variants: (product.variants || []).map((v: any) => `${v.label||v.sku}:${v.mrp||0}:${v.sellingPrice||v.price||0}:${v.stock||0}:${v.sku}:${v.image||''}`).join('||'),
     })));
   } catch (error) {
     console.error('Failed to export products for bulk import:', error);
@@ -269,6 +288,7 @@ router.post('/products', requireAuth, requireRole('super_admin', 'inventory_staf
         ...(subCategoryId && { subCategory: subCategoryId }),
         ...(brandId && { brand: brandId }),
         ...(importImages.length && { images: importImages }),
+        variants: parseVariants(getAlt('variants')),
       };
       Object.keys(productData).forEach(k => productData[k] === undefined && delete productData[k]);
 
@@ -353,6 +373,7 @@ router.post('/single', requireAuth, requireRole('super_admin', 'inventory_staff'
       metaTitle: rowData.metaTitle || rowData['meta title'] || '',
       metaDescription: rowData.metaDescription || rowData['meta description'] || '',
       pendingImages: imgRes.pending,
+      variants: parseVariants(rowData.variants || ''),
       ...(categoryId && { category: categoryId }),
       ...(subCategoryId && { subCategory: subCategoryId }),
       ...(brandId && { brand: brandId }),

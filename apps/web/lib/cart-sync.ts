@@ -12,7 +12,8 @@ export async function syncCartToServer(cart: any[]) {
     const items = cart.map(c => ({
       product: c._id,
       quantity: c.qty,
-      price: c.price || c.sellingPrice || 0
+      price: c.price || c.sellingPrice || 0,
+      ...(c.variantSku ? { variantSku: c.variantSku } : {}),
     }));
 
     const totalAmount = items.reduce((sum, item) => sum + (item.price * item.quantity), 0);

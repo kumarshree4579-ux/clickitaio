@@ -8,6 +8,7 @@ export interface IOrderItem {
   product: Types.ObjectId;
   name: string;
   sku: string;
+  variantSku?: string;
   image?: string;
   price: number;
   mrp: number;
@@ -71,7 +72,7 @@ const OrderSchema = new Schema<IOrder>({
   customer: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   items: [{
     product: { type: Schema.Types.ObjectId, ref: 'Product' },
-    name: String, sku: String, image: String,
+    name: String, sku: String, variantSku: String, image: String,
     price: Number, mrp: Number, qty: Number,
   }],
   address: { type: AddressSchema, required: true },

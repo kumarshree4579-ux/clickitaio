@@ -12,6 +12,7 @@ interface CartItem {
   price: number;
   image?: string;
   qty: number;
+  variantSku?: string;
 }
 
 interface Coupon {
@@ -131,12 +132,12 @@ export default function CartPage() {
     subtotal + shipping - discount
   );
 
-  function update(id: string, qty: number) {
+  function update(id: string, variantSku: string | undefined, qty: number) {
     const updated =
       qty <= 0
-        ? cart.filter((item) => item._id !== id)
+        ? cart.filter((item) => item._id !== id || item.variantSku !== variantSku)
         : cart.map((item) =>
-            item._id === id
+            item._id === id && item.variantSku === variantSku
               ? { ...item, qty }
               : item
           );
@@ -378,7 +379,7 @@ export default function CartPage() {
                 <div className="p-3 sm:p-4 lg:p-5 space-y-3 sm:space-y-4">
                   {cart.map((item) => (
                     <div
-                      key={item._id}
+                      key={`${item._id}:${item.variantSku || ''}`}
                       className="flex gap-2.5 sm:gap-4 items-center"
                     >
                       {/* Product Image */}
@@ -424,6 +425,7 @@ export default function CartPage() {
                             onClick={() =>
                               update(
                                 item._id,
+                                item.variantSku,
                                 item.qty - 1
                               )
                             }
@@ -441,6 +443,7 @@ export default function CartPage() {
                             onClick={() =>
                               update(
                                 item._id,
+                                item.variantSku,
                                 item.qty + 1
                               )
                             }

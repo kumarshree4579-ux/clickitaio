@@ -7,6 +7,7 @@ export interface ICategory extends Document {
   description?: string;
   image?: string;
   isActive: boolean;
+  sortOrder: number;
 }
 
 const CategorySchema = new Schema<ICategory>({
@@ -16,6 +17,7 @@ const CategorySchema = new Schema<ICategory>({
   description: { type: String },
   image: { type: String },
   isActive: { type: Boolean, default: true },
+  sortOrder: { type: Number, default: 0 },
 }, { timestamps: true });
 
 export const Category = model<ICategory>('Category', CategorySchema);

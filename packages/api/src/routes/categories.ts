@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { Category } from '../models/category';
 import { Product } from '../models/product';
+import { CategoryProductOrder } from '../models/categoryProductOrder';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { validate, CategorySchema } from '../utils/validation';
 
@@ -14,7 +15,7 @@ router.get('/', async (req: Request, res: Response) => {
   if (parent === 'null') query.parent = null;
   else if (parent) query.parent = parent;
 
-  let catsQuery = Category.find(query).populate('parent', 'name slug').sort({ name: 1 });
+  let catsQuery = Category.find(query).populate('parent', 'name slug').sort({ sortOrder: 1, name: 1 });
 
   if (limit) {
     const l = parseInt(limit as string) || 10;
@@ -60,6 +61,29 @@ router.get('/', async (req: Request, res: Response) => {
   });
 
   return res.json(enriched);
+});
+
+router.put('/reorder', requireAuth, requireRole('super_admin', 'inventory_staff'), async (req: Request, res: Response) => {
+  const { ids } = req.body as { ids: string[] };
+  if (!Array.isArray(ids)) return res.status(400).json({ error: 'ids array required' });
+  await Promise.all(ids.map((id, i) => Category.findByIdAndUpdate(id, { sortOrder: i })));
+  return res.json({ success: true });
+});
+
+router.put('/product-order/:categoryId', requireAuth, requireRole('super_admin', 'inventory_staff'), async (req: Request, res: Response) => {
+  const { productIds } = req.body as { productIds: string[] };
+  if (!Array.isArray(productIds)) return res.status(400).json({ error: 'productIds array required' });
+  await CategoryProductOrder.findOneAndUpdate(
+    { category: req.params.categoryId },
+    { productIds },
+    { upsert: true, new: true }
+  );
+  return res.json({ success: true });
+});
+
+router.get('/product-order/:categoryId', requireAuth, requireRole('super_admin', 'inventory_staff'), async (req: Request, res: Response) => {
+  const order = await CategoryProductOrder.findOne({ category: req.params.categoryId }).lean();
+  return res.json(order?.productIds || []);
 });
 
 router.post('/', requireAuth, requireRole('super_admin', 'inventory_staff'), validate(CategorySchema), async (req: Request, res: Response) => {
