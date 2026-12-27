@@ -42,9 +42,13 @@ export default async function CategoryDetailPage({
   }
 
   const mainCategory = categories.find((c: any) => c._id === mainCategoryId);
-  const subCategories = categories.filter((c: any) =>
-    c.parent === mainCategoryId || (c.parent && c.parent._id === mainCategoryId)
-  );
+  const subCategories = categories
+    .filter((category: any) =>
+      category.parent === mainCategoryId || category.parent?._id === mainCategoryId
+    )
+    .sort((a: any, b: any) =>
+      (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name)
+    );
 
   const activeSubId = sp.sub || null;
 
