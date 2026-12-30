@@ -55,6 +55,7 @@ function CreatableSelect({ options, value, onChange, placeholder, onAdd, disable
               value={search}
               onChange={e => setSearch(e.target.value)}
             />
+            
           </div>
           <div className="overflow-y-auto">
             {filtered.map((o: any) => (
