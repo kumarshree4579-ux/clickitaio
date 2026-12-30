@@ -25,7 +25,17 @@ function formatETA(minutes: number): string {
   return m > 0 ? `${h} hr ${m} min` : `${h} hr`;
 }
 
-async function getSettings() {
+// Haversine distance in km
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+
   let s = await StoreSettings.findOne();
   if (!s) s = await StoreSettings.create({});
   return s;
@@ -50,6 +60,7 @@ router.get('/public', async (_req: Request, res: Response) => {
     appTheme: s.appTheme,
     orderAlertSound: (s as any).orderAlertSound || 'beep',
     orderAlertDuration: (s as any).orderAlertDuration || 30,
+    distanceDeliveryPricing: s.distanceDeliveryPricing,
   });
 });
 
@@ -84,6 +95,42 @@ router.post('/check-delivery', async (req: Request, res: Response) => {
   return res.json({ serviceable: true, estimatedMinutes: s.estimatedDeliveryMinutes, eta, message });
 });
 
+// Public: calculate delivery fee for a given customer location + order amount
+router.post('/calculate-delivery-fee', async (req: Request, res: Response) => {
+  const { lat, lng, orderAmount } = req.body;
+  if (lat == null || lng == null || orderAmount == null) {
+    return res.status(400).json({ error: 'lat, lng and orderAmount required' });
+  }
+  const s = await getSettings();
+  const ddp = s.distanceDeliveryPricing;
+  const amount = Number(orderAmount);
+
+  // If distance pricing disabled — fall back to flat rules
+  if (!ddp?.enabled) {
+    const fee = amount >= (s.freeDeliveryAbove || 0) ? 0 : (s.deliveryCharge || 0);
+    return res.json({ fee, distanceKm: null, method: 'flat' });
+  }
+
+  // Free delivery above threshold
+  if (amount >= ddp.freeAboveOrderAmount) {
+    return res.json({ fee: 0, distanceKm: null, method: 'free' });
+  }
+
+  // Flat fee above threshold (but below free threshold)
+  if (amount >= ddp.flatFeeAboveOrderAmount) {
+    return res.json({ fee: ddp.flatFee, distanceKm: null, method: 'flat' });
+  }
+
+  // Distance-based pricing for orders below applyBelowOrderAmount
+  const distanceKm = haversineKm(
+    s.storeLocation.lat, s.storeLocation.lng,
+    Number(lat), Number(lng)
+  );
+  const rawFee = Math.round(distanceKm * ddp.ratePerKm);
+  const fee = Math.min(Math.max(rawFee, ddp.minFee), ddp.maxFee);
+  return res.json({ fee, distanceKm: Math.round(distanceKm * 10) / 10, method: 'distance' });
+});
+
 // Admin: get full settings
 router.get('/', requireAuth, requireRole('super_admin'), async (_req, res: Response) => {
   return res.json(await getSettings());
@@ -98,6 +145,7 @@ router.put('/', requireAuth, requireRole('super_admin'), async (req: Request, re
     'maintenanceMode', 'maintenanceMessage', 'minOrderAmount',
     'freeDeliveryAbove', 'deliveryCharge', 'deliveryMessage', 'unserviceableMessage',
     'deliveryZones', 'topbarTabs', 'appTheme', 'orderAlertSound', 'orderAlertDuration', 'savedThemes',
+    'distanceDeliveryPricing',
   ];
   const safe = Object.fromEntries(Object.entries(req.body).filter(([k]) => ALLOWED.includes(k)));
   let s = await StoreSettings.findOne();

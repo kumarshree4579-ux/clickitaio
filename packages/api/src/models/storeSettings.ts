@@ -6,6 +6,17 @@ export interface IDeliveryZone {
   isActive: boolean;
 }
 
+export interface IDistanceDeliveryPricing {
+  enabled: boolean;
+  ratePerKm: number;
+  minFee: number;
+  maxFee: number;
+  applyBelowOrderAmount: number; // use distance pricing only when order < this
+  flatFeeAboveOrderAmount: number; // above this order amount, use flatFee instead
+  flatFee: number; // flat fee when order >= flatFeeAboveOrderAmount
+  freeAboveOrderAmount: number; // free delivery when order >= this
+}
+
 export interface IStoreSettings extends Document {
   backgroundImage: string;
   storeLocation: { lat: number; lng: number };
@@ -24,7 +35,8 @@ export interface IStoreSettings extends Document {
   appTheme?: { primaryColor: string; secondaryColor: string; activeThemeName: string };
   savedThemes: { name: string; primaryColor: string; secondaryColor: string; backgroundImage: string }[];
   orderAlertSound?: 'beep' | 'chime' | 'bell' | 'urgent' | 'none';
-  orderAlertDuration?: number; // seconds
+  orderAlertDuration?: number;
+  distanceDeliveryPricing?: IDistanceDeliveryPricing;
 }
 
 const StoreSettingsSchema = new Schema<IStoreSettings>({
@@ -67,6 +79,16 @@ const StoreSettingsSchema = new Schema<IStoreSettings>({
   }],
   orderAlertSound: { type: String, enum: ['beep', 'chime', 'bell', 'urgent', 'none'], default: 'beep' },
   orderAlertDuration: { type: Number, default: 30 },
+  distanceDeliveryPricing: {
+    enabled: { type: Boolean, default: false },
+    ratePerKm: { type: Number, default: 10 },
+    minFee: { type: Number, default: 20 },
+    maxFee: { type: Number, default: 100 },
+    applyBelowOrderAmount: { type: Number, default: 500 },
+    flatFeeAboveOrderAmount: { type: Number, default: 500 },
+    flatFee: { type: Number, default: 0 },
+    freeAboveOrderAmount: { type: Number, default: 1000 },
+  },
 }, { timestamps: true });
 
 export const StoreSettings = model<IStoreSettings>('StoreSettings', StoreSettingsSchema);

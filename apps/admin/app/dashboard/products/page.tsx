@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState, useRef } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { showAlert, showConfirm } from '@ecom/shared/dialog';
 
 import API from '../../../lib/api';
@@ -91,9 +92,12 @@ const emptyForm = {
 };
 
 export default function ProductsPage() {
+  const searchParams = useSearchParams();
+  const initialPage = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
   const [products, setProducts] = useState<Product[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(initialPage);
+  const [statusUpdating, setStatusUpdating] = useState<Set<string>>(new Set());
   const [cats, setCats] = useState<Category[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [form, setForm] = useState<any>(emptyForm);
@@ -121,9 +125,9 @@ export default function ProductsPage() {
     if (abortRef.current) abortRef.current.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-    setLoading(true);
+    if (products.length === 0) setLoading(true);
     try {
-      const params = new URLSearchParams({ page: String(page), limit: '20' });
+      const params = new URLSearchParams({ page: String(page), limit: '20', status: 'all' });
       if (q) params.set('q', q);
       if (filterCat) params.set('category', filterCat);
       if (missingImages) params.set('missingImages', 'true');
@@ -131,12 +135,23 @@ export default function ProductsPage() {
       if (!res.ok) throw new Error();
       const data = await res.json();
       setProducts(data.items || []);
-      setTotal(data.total || 0);
+      const nextTotal = data.total || 0;
+      setTotal(nextTotal);
+      const lastPage = Math.max(1, Math.ceil(nextTotal / 20));
+      if (page > lastPage) changePage(lastPage);
     } catch (err: any) {
       if (err.name === 'AbortError') return;
     } finally {
       setLoading(false);
     }
+  }
+
+  function changePage(nextPage: number) {
+    const safePage = Math.max(1, nextPage);
+    setPage(safePage);
+    const url = new URL(window.location.href);
+    url.searchParams.set('page', String(safePage));
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
   }
 
   useEffect(() => { load(); }, [page, q, filterCat, missingImages]);
@@ -351,11 +366,38 @@ export default function ProductsPage() {
     load();
   }
 
+  async function toggleStatus(product: Product) {
+    if (statusUpdating.has(product._id)) return;
+    const nextStatus = product.status === 'active' ? 'inactive' : 'active';
+    const previousStatus = product.status;
+
+    setStatusUpdating(prev => new Set(prev).add(product._id));
+    setProducts(prev => prev.map(p => p._id === product._id ? { ...p, status: nextStatus } : p));
+
+    try {
+      const res = await fetch(`${API}/products/${product._id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (!res.ok) throw new Error();
+    } catch {
+      setProducts(prev => prev.map(p => p._id === product._id ? { ...p, status: previousStatus } : p));
+      void showAlert('Could not update product status.', 'Status update failed');
+    } finally {
+      setStatusUpdating(prev => {
+        const next = new Set(prev);
+        next.delete(product._id);
+        return next;
+      });
+    }
+  }
+
 
   async function handleExport() {
     setLoading(true);
     try {
-      const res = await fetch(`${API}/products?limit=1000`, { 
+      const res = await fetch(`${API}/products?limit=1000&status=all`, { 
         headers: { Authorization: `Bearer ${token()}` }
       });
       if (!res.ok) throw new Error();
@@ -383,9 +425,9 @@ export default function ProductsPage() {
       </div>
 
       <div className="flex flex-wrap gap-3 mb-4 items-center">
-        <input placeholder="Search products..." value={q} onChange={e => { setQ(e.target.value); setPage(1); }}
+        <input placeholder="Search products..." value={q} onChange={e => { setQ(e.target.value); changePage(1); }}
           className="border rounded-lg px-3 py-2 text-sm w-full max-w-xs" />
-        <select value={filterCat} onChange={e => { setFilterCat(e.target.value); setPage(1); }} className="border rounded-lg px-3 py-2 text-sm">
+        <select value={filterCat} onChange={e => { setFilterCat(e.target.value); changePage(1); }} className="border rounded-lg px-3 py-2 text-sm">
           <option value="">All Categories</option>
           {cats.filter(c => !c.parent).map(c => <option key={c._id} value={c._id}>{c.name}</option>)}
         </select>
@@ -396,7 +438,7 @@ export default function ProductsPage() {
           </button>
         )}
         <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer ml-auto">
-          <input type="checkbox" checked={missingImages} onChange={e => { setMissingImages(e.target.checked); setPage(1); }} className="w-4 h-4 accent-indigo-600" />
+          <input type="checkbox" checked={missingImages} onChange={e => { setMissingImages(e.target.checked); changePage(1); }} className="w-4 h-4 accent-indigo-600" />
           Missing Images Only
         </label>
       </div>
@@ -715,7 +757,7 @@ export default function ProductsPage() {
         </div>
       )}
 
-      <div className={`bg-white rounded-xl shadow overflow-hidden transition-opacity duration-200 ${loading && products.length > 0 ? 'opacity-60' : ''}`}>
+      <div className="bg-white rounded-xl shadow overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-gray-50 text-gray-600 whitespace-nowrap">
@@ -764,7 +806,22 @@ export default function ProductsPage() {
                   })()}
                 </td>
                 <td className="px-4 py-3">
-                  <span className={`px-2 py-0.5 rounded-full text-xs ${p.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>{p.status}</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={p.status === 'active'}
+                    aria-label={`${p.name} is ${p.status}. Toggle status`}
+                    disabled={statusUpdating.has(p._id)}
+                    onClick={() => toggleStatus(p)}
+                    className="inline-flex items-center gap-2 disabled:opacity-60"
+                  >
+                    <span className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors ${p.status === 'active' ? 'bg-green-500' : 'bg-gray-300'}`}>
+                      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${p.status === 'active' ? 'translate-x-[18px]' : 'translate-x-0.5'}`} />
+                    </span>
+                    <span className={`text-xs font-medium ${p.status === 'active' ? 'text-green-700' : 'text-gray-600'}`}>
+                      {p.status === 'active' ? 'Active' : p.status === 'inactive' ? 'Inactive' : 'Draft'}
+                    </span>
+                  </button>
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex gap-3 justify-end">
@@ -780,10 +837,10 @@ export default function ProductsPage() {
         </div>
         {total > 20 && (
           <div className="flex justify-between items-center px-4 py-3 border-t text-sm text-gray-600">
-            <span>{total} total</span>
+            <span>Page {page} of {Math.ceil(total / 20)} · {total} total</span>
             <div className="flex gap-2">
-              <button disabled={page === 1} onClick={() => setPage(p => p - 1)} className="px-3 py-1 border rounded disabled:opacity-40">Prev</button>
-              <button disabled={page * 20 >= total} onClick={() => setPage(p => p + 1)} className="px-3 py-1 border rounded disabled:opacity-40">Next</button>
+              <button disabled={page === 1} onClick={() => changePage(page - 1)} className="px-3 py-1 border rounded disabled:opacity-40">Prev</button>
+              <button disabled={page * 20 >= total} onClick={() => changePage(page + 1)} className="px-3 py-1 border rounded disabled:opacity-40">Next</button>
             </div>
           </div>
         )}

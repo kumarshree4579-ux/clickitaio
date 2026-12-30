@@ -594,6 +594,108 @@ export default function SettingsPage() {
               </Card>
 
               <div className="xl:col-span-2">
+                <Card title="Distance-Based Delivery Pricing" desc="Charge delivery fee based on customer distance from your store. Overrides flat fee for low-value orders.">
+                  <div className="space-y-5">
+                    <div className="flex items-center justify-between p-3 rounded-lg border border-gray-100 bg-gray-50/50">
+                      <div>
+                        <p className="text-sm font-medium text-gray-800">Enable Distance Pricing</p>
+                        <p className="text-xs text-gray-500">Calculate delivery fee based on km from store</p>
+                      </div>
+                      <button type="button" role="switch"
+                        aria-checked={Boolean(settings.distanceDeliveryPricing?.enabled)}
+                        onClick={() => setSettings((s: any) => ({ ...s, distanceDeliveryPricing: { ...s.distanceDeliveryPricing, enabled: !s.distanceDeliveryPricing?.enabled } }))}
+                        className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent p-0.5 transition-colors ${
+                          settings.distanceDeliveryPricing?.enabled ? 'bg-emerald-500' : 'bg-slate-300'
+                        }`}>
+                        <span className={`inline-block h-6 w-6 transform rounded-full bg-white shadow transition duration-200 ${
+                          settings.distanceDeliveryPricing?.enabled ? 'translate-x-5' : 'translate-x-0'
+                        }`} />
+                      </button>
+                    </div>
+
+                    {settings.distanceDeliveryPricing?.enabled && (
+                      <>
+                        <div className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-4 text-xs text-indigo-800 space-y-1">
+                          <p className="font-bold text-sm text-indigo-900">How it works</p>
+                          <p>• Order &lt; <strong>Rule 1 threshold</strong> → distance fee (₹/km × distance, clamped to min/max)</p>
+                          <p>• Order ≥ <strong>Rule 1 threshold</strong> → flat fee</p>
+                          <p>• Order ≥ <strong>Free delivery threshold</strong> → free</p>
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                          <div>
+                            <label className="text-xs font-medium text-gray-700 mb-1 block">Rate per km (₹)</label>
+                            <input type="number" min="0" className={inp}
+                              value={settings.distanceDeliveryPricing?.ratePerKm ?? 10}
+                              onChange={e => setSettings((s: any) => ({ ...s, distanceDeliveryPricing: { ...s.distanceDeliveryPricing, ratePerKm: Number(e.target.value) } }))} />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-gray-700 mb-1 block">Min fee (₹)</label>
+                            <input type="number" min="0" className={inp}
+                              value={settings.distanceDeliveryPricing?.minFee ?? 20}
+                              onChange={e => setSettings((s: any) => ({ ...s, distanceDeliveryPricing: { ...s.distanceDeliveryPricing, minFee: Number(e.target.value) } }))} />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-gray-700 mb-1 block">Max fee (₹)</label>
+                            <input type="number" min="0" className={inp}
+                              value={settings.distanceDeliveryPricing?.maxFee ?? 100}
+                              onChange={e => setSettings((s: any) => ({ ...s, distanceDeliveryPricing: { ...s.distanceDeliveryPricing, maxFee: Number(e.target.value) } }))} />
+                          </div>
+                        </div>
+
+                        <div className="border-t border-gray-100 pt-4 space-y-1">
+                          <p className="text-xs font-bold text-gray-700 mb-3">Rule 1 — Apply distance pricing when order is below:</p>
+                          <div className="grid grid-cols-2 gap-4">
+                            <div>
+                              <label className="text-xs font-medium text-gray-700 mb-1 block">Order threshold (₹)</label>
+                              <input type="number" min="0" className={inp}
+                                value={settings.distanceDeliveryPricing?.applyBelowOrderAmount ?? 500}
+                                onChange={e => setSettings((s: any) => ({ ...s, distanceDeliveryPricing: { ...s.distanceDeliveryPricing, applyBelowOrderAmount: Number(e.target.value) } }))} />
+                              <p className="text-[11px] text-gray-400 mt-1">Orders below this → distance fee</p>
+                            </div>
+                            <div>
+                              <label className="text-xs font-medium text-gray-700 mb-1 block">Flat fee above threshold (₹)</label>
+                              <input type="number" min="0" className={inp}
+                                value={settings.distanceDeliveryPricing?.flatFee ?? 0}
+                                onChange={e => setSettings((s: any) => ({ ...s, distanceDeliveryPricing: { ...s.distanceDeliveryPricing, flatFee: Number(e.target.value) } }))} />
+                              <p className="text-[11px] text-gray-400 mt-1">Set 0 for free above threshold</p>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="border-t border-gray-100 pt-4">
+                          <p className="text-xs font-bold text-gray-700 mb-3">Rule 2 — Free delivery when order is above:</p>
+                          <div className="max-w-xs">
+                            <label className="text-xs font-medium text-gray-700 mb-1 block">Free delivery threshold (₹)</label>
+                            <input type="number" min="0" className={inp}
+                              value={settings.distanceDeliveryPricing?.freeAboveOrderAmount ?? 1000}
+                              onChange={e => setSettings((s: any) => ({ ...s, distanceDeliveryPricing: { ...s.distanceDeliveryPricing, freeAboveOrderAmount: Number(e.target.value) } }))} />
+                          </div>
+                        </div>
+
+                        <div className="rounded-xl bg-gray-50 border border-gray-200 p-4 text-xs text-gray-600">
+                          <p className="font-bold text-gray-800 mb-2">Preview (example: 3 km away)</p>
+                          {(() => {
+                            const ddp = settings.distanceDeliveryPricing;
+                            const exampleKm = 3;
+                            const rawFee = Math.round(exampleKm * (ddp?.ratePerKm || 10));
+                            const distFee = Math.min(Math.max(rawFee, ddp?.minFee || 20), ddp?.maxFee || 100);
+                            return (
+                              <div className="space-y-1">
+                                <p>Order ₹200 → <strong>₹{distFee} delivery</strong> (distance: {exampleKm}km × ₹{ddp?.ratePerKm || 10}/km)</p>
+                                <p>Order ₹{ddp?.applyBelowOrderAmount || 500} → <strong>₹{ddp?.flatFee || 0} delivery</strong> (flat fee)</p>
+                                <p>Order ₹{ddp?.freeAboveOrderAmount || 1000} → <strong>Free delivery</strong></p>
+                              </div>
+                            );
+                          })()}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </Card>
+              </div>
+
+              <div className="xl:col-span-2">
                 <Card title="Customer Messaging" desc="Custom alerts shown to users">
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div>

@@ -32,6 +32,7 @@ export default function CheckoutPage() {
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const onlinePaymentEnabled = storeSettings?.isOnlinePaymentEnabled === true;
   const [coupon, setCoupon] = useState<any>(null);
+  const [deliveryFee, setDeliveryFee] = useState<number | null>(null);
 
   useEffect(() => {
     const c = JSON.parse(localStorage.getItem('cart') || '[]');
@@ -87,9 +88,27 @@ export default function CheckoutPage() {
   const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
   const discount = coupon?.discount || 0;
   const freeShipping = coupon?.coupon?.type === 'free_shipping';
-  const baseShipping = storeSettings
-    ? (subtotal >= storeSettings.freeDeliveryAbove ? 0 : storeSettings.deliveryCharge)
-    : (subtotal >= 500 ? 0 : 49);
+
+  // Recalculate delivery fee when address or subtotal changes
+  useEffect(() => {
+    if (!storeSettings) return;
+    const loc = selectedAddr?.location;
+    if (loc && storeSettings.distanceDeliveryPricing?.enabled) {
+      fetch(`${API}/settings/calculate-delivery-fee`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lat: loc.lat, lng: loc.lng, orderAmount: subtotal }),
+      }).then(r => r.json()).then(d => setDeliveryFee(d.fee ?? 0)).catch(() => setDeliveryFee(null));
+    } else {
+      setDeliveryFee(null);
+    }
+  }, [selectedAddr, subtotal, storeSettings]);
+
+  const baseShipping = deliveryFee !== null
+    ? deliveryFee
+    : storeSettings
+      ? (subtotal >= storeSettings.freeDeliveryAbove ? 0 : storeSettings.deliveryCharge)
+      : (subtotal >= 500 ? 0 : 49);
   const shipping = freeShipping ? 0 : baseShipping;
   const total = subtotal + shipping - discount;
 

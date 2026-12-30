@@ -14,7 +14,8 @@ router.get('/', async (req: Request, res: Response) => {
   try {
     const { page = '1', limit = '20', q, category, subCategory, brand, status = 'active', featured, newArrival, bestSeller, missingImages, searchEventId } = req.query as any;
     const skip = (parseInt(page) - 1) * parseInt(limit);
-    const filter: any = { status };
+    const filter: any = {};
+    if (status !== 'all') filter.status = status;
     if (q) filter.$text = { $search: q };
     if (category) {
       const categoryValues = [...new Set(String(category).split(',').map(value => value.trim()).filter(Boolean))];
