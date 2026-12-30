@@ -28,25 +28,18 @@ import eventsRoutes from './routes/events';
 import { ensureProductSearchIndex } from './services/productSearchIndex';
 
 // ── Startup validation ─────────────────────────────────
-const REQUIRED_ENV = ['PORT', 'JWT_SECRET', 'JWT_REFRESH_SECRET', 'MONGO_URI', 'ALLOWED_ORIGINS'];
-const missing = REQUIRED_ENV.filter(k => !process.env[k]);
-if (missing.length) {
-  console.error(`Missing required env vars: ${missing.join(', ')}`);
-  process.exit(1);
-}
-
 const app = express();
 app.set('trust proxy', 1); // Trust the first proxy to resolve express-rate-limit ERR_ERL_UNEXPECTED_X_FORWARDED_FOR error
 
 // ── CORS — restrict to known origins from env ─────
-const allowedOrigins = process.env.ALLOWED_ORIGINS!
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
   .split(',')
   .map(o => o.trim())
   .filter(Boolean);
 
 app.use(cors({
   origin: (origin, cb) => {
-    if (!origin || allowedOrigins.includes(origin)) return cb(null, true);
+    if (!origin || !process.env.ALLOWED_ORIGINS || allowedOrigins.includes(origin)) return cb(null, true);
     cb(new Error(`CORS: origin ${origin} not allowed`));
   },
   credentials: true,
@@ -55,6 +48,19 @@ app.use(cors({
 app.use(express.json({ limit: '2mb' }));
 
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));
+app.use(async (_req, res, next) => {
+  if (!process.env.MONGO_URI) {
+    return res.status(503).json({ error: 'MONGO_URI is not configured' });
+  }
+  if (mongoose.connection.readyState === 1) return next();
+  try {
+    await mongoose.connect(process.env.MONGO_URI);
+    return next();
+  } catch (error) {
+    console.error('MongoDB connection error', error);
+    return res.status(503).json({ error: 'Database unavailable' });
+  }
+});
 app.use('/auth', authRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/uploads', uploadsRoutes);
@@ -79,16 +85,12 @@ app.use('/carts', cartsRoutes);
 app.use('/users', usersRoutes);
 app.use('/', eventsRoutes);
 
-const port = process.env.PORT!;
-
 async function start() {
-  try {
-    await mongoose.connect(process.env.MONGO_URI!);
-    console.log('Connected to MongoDB');
-  } catch (err) {
-    console.error('MongoDB connection error', err);
-    process.exit(1);
-  }
+  if (!process.env.MONGO_URI) throw new Error('MONGO_URI is required');
+  await mongoose.connect(process.env.MONGO_URI);
+  console.log('Connected to MongoDB');
+
+  const port = process.env.PORT || '4000';
   app.listen(port, () => {
     console.log(`API listening on port ${port}`);
     void ensureProductSearchIndex().catch(error => {
@@ -97,4 +99,11 @@ async function start() {
   });
 }
 
-start();
+export default app;
+
+if (require.main === module) {
+  start().catch(error => {
+    console.error('API startup failed', error);
+    process.exitCode = 1;
+  });
+}
