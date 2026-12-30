@@ -37,7 +37,18 @@ export default function CheckoutPage() {
   useEffect(() => {
     const c = JSON.parse(localStorage.getItem('cart') || '[]');
     setCart(c);
-    if (!c.length) router.push('/cart');
+    if (!c.length) { router.push('/cart'); return; }
+    // Validate cart on checkout load — redirect back to cart if any item is inactive
+    apiFetch('/carts/validate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: c }),
+    })
+      .then(r => r.ok ? r.json() : { unavailable: [] })
+      .then((data: { unavailable: string[] }) => {
+        if (data.unavailable?.length) router.push('/cart');
+      })
+      .catch(() => {});
     const user = localStorage.getItem('user');
     if (!user) { router.push('/login'); return; }
 
@@ -159,6 +170,22 @@ export default function CheckoutPage() {
       return;
     }
     setLoading(true); setError('');
+    // Re-validate cart right before placing — catches products inactivated while on this page
+    try {
+      const validateRes = await apiFetch('/carts/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: cart }),
+      });
+      const validateData = validateRes.ok ? await validateRes.json() : { unavailable: [] };
+      if (validateData.unavailable?.length) {
+        setError('Some items in your cart are no longer available. Please go back to your cart and remove them.');
+        setLoading(false);
+        return;
+      }
+    } catch {
+      // Network error — let the order API handle it
+    }
     try {
       const res = await apiFetch('/orders', {
         method: 'POST',

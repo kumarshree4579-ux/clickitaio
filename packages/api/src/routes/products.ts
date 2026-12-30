@@ -190,7 +190,7 @@ router.get('/suggest', async (req: Request, res: Response) => {
 
 router.get('/:id', async (req: Request, res: Response) => {
   const product = await Product.findById(req.params.id).populate('category subCategory brand');
-  if (!product) return res.status(404).json({ error: 'Not found' });
+  if (!product || product.status !== 'active') return res.status(404).json({ error: 'Not found' });
   return res.json(product);
 });
 

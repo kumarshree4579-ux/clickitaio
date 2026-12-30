@@ -61,7 +61,7 @@ router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, 
     let subtotal = 0;
     for (const item of items) {
       const product = await Product.findById(item._id);
-      if (!product) return res.status(400).json({ error: 'One or more items in your cart are no longer available. Please review your cart and try again.' });
+      if (!product || product.status !== 'active') return res.status(400).json({ error: 'One or more items in your cart are no longer available. Please review your cart and try again.' });
       const variant = item.variantSku
         ? product.variants.find(candidate => candidate.sku === item.variantSku)
         : undefined;

@@ -8,18 +8,40 @@ import rateLimit from 'express-rate-limit';
 
 const router = Router();
 
-type ExpoSdk = {
-  Expo: new () => {
-    chunkPushNotifications(messages: unknown[]): unknown[][];
-    sendPushNotificationsAsync(chunk: unknown[]): Promise<unknown>;
-  };
-  isExpoPushToken(token: string): boolean;
-};
+// Send Expo push notifications via direct HTTP — no SDK needed, works on Vercel serverless
+async function sendExpoPushNotifications(tokens: string[], title: string, body: string): Promise<{ sent: number; failed: number }> {
+  const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
+  const CHUNK_SIZE = 100;
+  let sent = 0;
+  let failed = 0;
 
-async function loadExpoSdk(): Promise<ExpoSdk> {
-  const module = await (Function('specifier', 'return import(specifier)')('expo-server-sdk') as Promise<unknown>);
-  const loaded = module as ExpoSdk & { default?: ExpoSdk };
-  return loaded.default || loaded;
+  const messages = tokens.map(to => ({
+    to,
+    sound: 'default' as const,
+    title,
+    body,
+    data: { url: '/' },
+  }));
+
+  for (let i = 0; i < messages.length; i += CHUNK_SIZE) {
+    const chunk = messages.slice(i, i + CHUNK_SIZE);
+    try {
+      const res = await fetch(EXPO_PUSH_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify(chunk),
+      });
+      if (!res.ok) { failed += chunk.length; continue; }
+      const data = await res.json() as { data: { status: string }[] };
+      for (const ticket of (data.data || [])) {
+        ticket.status === 'ok' ? sent++ : failed++;
+      }
+    } catch {
+      failed += chunk.length;
+    }
+  }
+
+  return { sent, failed };
 }
 
 const webPushSubscriptionLimiter = rateLimit({
@@ -127,29 +149,11 @@ router.post('/broadcast', requireAuth, requireRole('super_admin', 'order_manager
 
     // 2. Broadcast via Expo Push API (for APK installations)
     const devices = await DeviceToken.find();
-    const messages = [];
-    const expoSdk = await loadExpoSdk();
-    const expo = new expoSdk.Expo();
+    const validTokens = devices
+      .map(d => d.token)
+      .filter(t => typeof t === 'string' && t.startsWith('ExponentPushToken['));
 
-    for (const device of devices) {
-      if (!expoSdk.isExpoPushToken(device.token)) continue;
-      messages.push({
-        to: device.token,
-        sound: 'default' as 'default',
-        title,
-        body: message,
-        data: { url: '/' },
-      });
-    }
-
-    const chunks = expo.chunkPushNotifications(messages);
-    for (const chunk of chunks) {
-      try {
-        await expo.sendPushNotificationsAsync(chunk);
-      } catch (error) {
-        console.error('Error sending push chunk', error);
-      }
-    }
+    const expoResult = await sendExpoPushNotifications(validTokens, title, message);
 
     let webPushResult: { sent: number; failed: number; error?: string } = { sent: 0, failed: 0 };
     try {
@@ -161,8 +165,9 @@ router.post('/broadcast', requireAuth, requireRole('super_admin', 'order_manager
 
     return res.json({
       success: true,
-      message: `Broadcast sent to active web sessions, ${webPushResult.sent} web push subscriptions, and ${messages.length} Expo push notifications.${webPushResult.error ? ` ${webPushResult.error}` : ''}`,
+      message: `Broadcast sent to active web sessions, ${webPushResult.sent} web push subscriptions, and ${expoResult.sent} Expo push notifications (${expoResult.failed} failed).${webPushResult.error ? ` ${webPushResult.error}` : ''}`,
       webPush: webPushResult,
+      expo: expoResult,
     });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });

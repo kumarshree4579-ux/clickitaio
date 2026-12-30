@@ -77,6 +77,7 @@ const menuItems: MenuItem[] = [
       { href: '/dashboard/coupons', label: 'Coupons' },
       { href: '/dashboard/reviews', label: 'Reviews' },
       { href: '/dashboard/notifications', label: 'Notifications' },
+      { href: '/dashboard/tabs', label: 'Storefront Tabs' },
       { href: '/dashboard/pages', label: 'CMS Pages' },
     ]
   }

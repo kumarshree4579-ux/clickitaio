@@ -33,6 +33,7 @@ const fmt = (n: number) =>
 
 export default function CartPage() {
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [unavailableIds, setUnavailableIds] = useState<Set<string>>(new Set());
   const [couponCode, setCouponCode] = useState('');
   const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
   const [couponError, setCouponError] = useState('');
@@ -49,7 +50,24 @@ export default function CartPage() {
         localStorage.getItem('cart') || '[]'
       );
 
-      setCart(Array.isArray(savedCart) ? savedCart : []);
+      const parsed: CartItem[] = Array.isArray(savedCart) ? savedCart : [];
+      setCart(parsed);
+
+      // Validate cart items against the server to catch inactive products
+      if (parsed.length) {
+        apiFetch('/carts/validate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items: parsed }),
+        })
+          .then(r => r.ok ? r.json() : { unavailable: [] })
+          .then((data: { unavailable: string[] }) => {
+            if (data.unavailable?.length) {
+              setUnavailableIds(new Set(data.unavailable));
+            }
+          })
+          .catch(() => {});
+      }
 
       const savedCoupon = localStorage.getItem('coupon');
 
@@ -99,20 +117,24 @@ export default function CartPage() {
 
   const subtotal = useMemo(
     () =>
-      cart.reduce(
-        (sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0),
-        0
-      ),
-    [cart]
+      cart
+        .filter(item => !unavailableIds.has(item._id))
+        .reduce(
+          (sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0),
+          0
+        ),
+    [cart, unavailableIds]
   );
 
   const totalQty = useMemo(
     () =>
-      cart.reduce(
-        (sum, item) => sum + Number(item.qty || 0),
-        0
-      ),
-    [cart]
+      cart
+        .filter(item => !unavailableIds.has(item._id))
+        .reduce(
+          (sum, item) => sum + Number(item.qty || 0),
+          0
+        ),
+    [cart, unavailableIds]
   );
 
   const discount = Math.min(
@@ -143,19 +165,19 @@ export default function CartPage() {
           );
 
     setCart(updated);
-
-    localStorage.setItem(
-      'cart',
-      JSON.stringify(updated)
-    );
-
+    localStorage.setItem('cart', JSON.stringify(updated));
     syncCartToServer(updated);
-
-    window.dispatchEvent(
-      new Event('cart-updated')
-    );
+    window.dispatchEvent(new Event('cart-updated'));
   }
 
+  function removeUnavailable() {
+    const updated = cart.filter(item => !unavailableIds.has(item._id));
+    setCart(updated);
+    setUnavailableIds(new Set());
+    localStorage.setItem('cart', JSON.stringify(updated));
+    syncCartToServer(updated);
+    window.dispatchEvent(new Event('cart-updated'));
+  }
   function clearCart() {
     setCart([]);
 
@@ -377,10 +399,26 @@ export default function CartPage() {
                 </div>
 
                 <div className="p-3 sm:p-4 lg:p-5 space-y-3 sm:space-y-4">
-                  {cart.map((item) => (
+                  {unavailableIds.size > 0 && (
+                    <div className="flex items-start gap-3 bg-red-50 border border-red-200 rounded-xl px-3.5 py-3">
+                      <svg className="w-5 h-5 text-red-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-bold text-red-700">
+                          {unavailableIds.size === 1 ? '1 item is' : `${unavailableIds.size} items are`} no longer available
+                        </p>
+                        <p className="text-xs text-red-500 mt-0.5">These products have been removed by the store. Remove them to proceed to checkout.</p>
+                      </div>
+                      <button onClick={removeUnavailable} className="shrink-0 text-xs font-bold text-red-600 bg-red-100 hover:bg-red-200 px-3 py-1.5 rounded-lg transition-colors">
+                        Remove
+                      </button>
+                    </div>
+                  )}
+                  {cart.map((item) => {
+                    const isUnavailable = unavailableIds.has(item._id);
+                    return (
                     <div
                       key={`${item._id}:${item.variantSku || ''}`}
-                      className="flex gap-2.5 sm:gap-4 items-center"
+                      className={`flex gap-2.5 sm:gap-4 items-center ${isUnavailable ? 'opacity-60' : ''}`}
                     >
                       {/* Product Image */}
                       <Link
@@ -412,14 +450,25 @@ export default function CartPage() {
                             {item.name}
                           </p>
                         </Link>
-
-                        <p className="text-gray-900 font-extrabold text-[14px] sm:text-[15px] mt-1">
-                          ₹{fmt(item.price)}
-                        </p>
+                        {isUnavailable ? (
+                          <p className="text-xs font-bold text-red-500 mt-1">No longer available</p>
+                        ) : (
+                          <p className="text-gray-900 font-extrabold text-[14px] sm:text-[15px] mt-1">
+                            ₹{fmt(item.price)}
+                          </p>
+                        )}
                       </div>
 
-                      {/* Quantity */}
+                      {/* Quantity or Remove */}
                       <div className="shrink-0">
+                        {isUnavailable ? (
+                          <button
+                            onClick={() => update(item._id, item.variantSku, 0)}
+                            className="text-xs font-bold text-red-500 bg-red-50 hover:bg-red-100 px-3 py-2 rounded-lg transition-colors"
+                          >
+                            Remove
+                          </button>
+                        ) : (
                         <div className="flex items-center bg-white border border-gray-200 rounded-lg overflow-hidden shadow-sm">
                           <button
                             onClick={() =>
@@ -453,9 +502,11 @@ export default function CartPage() {
                             +
                           </button>
                         </div>
+                        )}
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 <div className="px-3.5 sm:px-5 py-2.5 sm:py-3 bg-gray-50/50 border-t border-gray-50">
@@ -583,24 +634,20 @@ export default function CartPage() {
 
                   {/* Desktop Checkout */}
                   <Link
-                    href="/checkout"
-                    className="hidden  lg:flex mt-4 w-full bg-primary text-white py-3.5 rounded-xl font-bold hover:bg-primary-dark active:scale-[0.98] transition-all shadow-md shadow-indigo-200/50 items-center justify-center gap-2 text-[14px]"
+                    href={unavailableIds.size > 0 ? '#' : '/checkout'}
+                    onClick={e => unavailableIds.size > 0 && e.preventDefault()}
+                    className={`hidden lg:flex mt-4 w-full py-3.5 rounded-xl font-bold active:scale-[0.98] transition-all shadow-md items-center justify-center gap-2 text-[14px] ${
+                      unavailableIds.size > 0
+                        ? 'bg-gray-200 text-gray-400 cursor-not-allowed shadow-none'
+                        : 'bg-primary text-white hover:bg-primary-dark shadow-indigo-200/50'
+                    }`}
                   >
-                    Proceed to Checkout
-
-                    <svg
-                      className="w-4 h-4"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={3}
-                        d="M9 5l7 7-7 7"
-                      />
-                    </svg>
+                    {unavailableIds.size > 0 ? 'Remove unavailable items first' : 'Proceed to Checkout'}
+                    {unavailableIds.size === 0 && (
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M9 5l7 7-7 7" />
+                      </svg>
+                    )}
                   </Link>
 
                   <p className="hidden lg:block text-center text-[10px] text-gray-400 mt-3">
@@ -627,24 +674,20 @@ export default function CartPage() {
           </div>
 
           <Link
-            href="/checkout"
-            className="flex-1 bg-primary text-white py-3 rounded-xl font-bold hover:bg-primary-dark active:scale-[0.98] transition-all shadow-md shadow-indigo-200/50 flex items-center justify-center gap-2 text-[14px]"
+            href={unavailableIds.size > 0 ? '#' : '/checkout'}
+            onClick={e => unavailableIds.size > 0 && e.preventDefault()}
+            className={`flex-1 py-3 rounded-xl font-bold active:scale-[0.98] transition-all shadow-md flex items-center justify-center gap-2 text-[14px] ${
+              unavailableIds.size > 0
+                ? 'bg-gray-200 text-gray-400 cursor-not-allowed shadow-none'
+                : 'bg-primary text-white hover:bg-primary-dark shadow-indigo-200/50'
+            }`}
           >
-            Proceed to Checkout
-
-            <svg
-              className="w-4 h-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={3}
-                d="M9 5l7 7-7 7"
-              />
-            </svg>
+            {unavailableIds.size > 0 ? 'Remove unavailable items' : 'Proceed to Checkout'}
+            {unavailableIds.size === 0 && (
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M9 5l7 7-7 7" />
+              </svg>
+            )}
           </Link>
         </div>
       </div>

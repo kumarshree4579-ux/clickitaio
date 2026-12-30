@@ -1,9 +1,25 @@
 import { Router } from 'express';
 import { Cart } from '../models/cart';
+import { Product } from '../models/product';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { verifyAccessToken } from '../utils/jwt';
 
 const router = Router();
+
+// Validate cart items — returns which product IDs are now inactive/unavailable
+router.post('/validate', async (req, res) => {
+  try {
+    const { items } = req.body;
+    if (!Array.isArray(items) || !items.length) return res.json({ unavailable: [] });
+    const ids = [...new Set(items.map((i: any) => i._id).filter(Boolean))];
+    const products = await Product.find({ _id: { $in: ids } }).select('_id status').lean();
+    const activeIds = new Set(products.filter(p => p.status === 'active').map(p => p._id.toString()));
+    const unavailable = ids.filter(id => !activeIds.has(String(id)));
+    return res.json({ unavailable });
+  } catch {
+    return res.status(500).json({ unavailable: [] });
+  }
+});
 
 // Sync cart from frontend to backend (supports both guests and authenticated users)
 router.post('/sync', async (req, res) => {
