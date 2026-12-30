@@ -17,9 +17,9 @@ const webPushSubscriptionLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-router.get('/web-push-public-key', (_req: Request, res: Response) => {
+router.get('/web-push-public-key', async (_req: Request, res: Response) => {
   try {
-    return res.json({ publicKey: getWebPushPublicKey() });
+    return res.json({ publicKey: await getWebPushPublicKey() });
   } catch (error) {
     console.error('Web Push is not configured:', error);
     return res.status(503).json({ error: 'Background notifications are not configured on the server.' });

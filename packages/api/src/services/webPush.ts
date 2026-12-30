@@ -1,17 +1,35 @@
-import webpush from 'web-push';
 import { Expo } from 'expo-server-sdk';
 import { StoreSettings } from '../models/storeSettings';
 import { User } from '../models/user';
 import { DeviceToken } from '../models/deviceToken';
 import { WebPushSubscription } from '../models/webPushSubscription';
 
-export function getWebPushPublicKey(): string {
+type WebPushModule = {
+  setVapidDetails(subject: string, publicKey: string, privateKey: string): void;
+  sendNotification(subscription: { endpoint: string; keys: { p256dh: string; auth: string } }, payload: string): Promise<unknown>;
+};
+
+let webPushPromise: Promise<WebPushModule> | null = null;
+
+async function loadWebPush(): Promise<WebPushModule> {
+  if (!webPushPromise) {
+    webPushPromise = (Function('specifier', 'return import(specifier)')('web-push') as Promise<unknown>)
+      .then(module => {
+        const loaded = module as WebPushModule & { default?: WebPushModule };
+        return loaded.default || loaded;
+      });
+  }
+  return webPushPromise;
+}
+
+export async function getWebPushPublicKey(): Promise<string> {
   const publicKey = process.env.WEB_PUSH_VAPID_PUBLIC_KEY?.trim();
   const privateKey = process.env.WEB_PUSH_VAPID_PRIVATE_KEY?.trim();
   const subject = process.env.WEB_PUSH_SUBJECT?.trim();
   if (!publicKey || !privateKey || !subject) {
     throw new Error('WEB_PUSH_VAPID_PUBLIC_KEY, WEB_PUSH_VAPID_PRIVATE_KEY, and WEB_PUSH_SUBJECT must be configured.');
   }
+  const webpush = await loadWebPush();
   webpush.setVapidDetails(subject, publicKey, privateKey);
   return publicKey;
 }
@@ -40,7 +58,8 @@ export async function sendNewOrderPush(order: { _id: unknown; orderNumber: strin
   const messageBody = `Order #${order.orderNumber} - ₹${order.total.toLocaleString('en-IN')}`;
 
   if (subscriptions.length) {
-    getWebPushPublicKey();
+    await getWebPushPublicKey();
+    const webpush = await loadWebPush();
     const payload = JSON.stringify({
       title: 'New order received',
       body: messageBody,
@@ -105,7 +124,8 @@ export async function sendCustomerPush(customerId: string, payload: { title: str
   if (!subscriptions.length && !devices.length) return;
 
   if (subscriptions.length) {
-    getWebPushPublicKey();
+    await getWebPushPublicKey();
+    const webpush = await loadWebPush();
     const webPayload = JSON.stringify({ title: payload.title, body: payload.body, url: '/orders', tag: `order-update-${customerId}`, ...payload.data });
     await Promise.all(subscriptions.map(async sub => {
       try {
@@ -131,7 +151,8 @@ export async function sendMarketingWebPush(title: string, message: string, tag: 
   const subscriptions = await WebPushSubscription.find().select('_id endpoint keys').lean();
   if (!subscriptions.length) return { sent: 0, failed: 0 };
 
-  getWebPushPublicKey();
+  await getWebPushPublicKey();
+  const webpush = await loadWebPush();
   let sent = 0;
   let failed = 0;
 
