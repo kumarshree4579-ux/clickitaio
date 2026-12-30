@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { AppDialogRequest } from './dialog';
 
 export default function DialogHost({ children }: { children: ReactNode }) {
@@ -21,12 +22,11 @@ export default function DialogHost({ children }: { children: ReactNode }) {
     setDialogs(queue => queue.slice(1));
   }
 
-  return (
-    <>
-      {children}
-      {dialog && (
+  const dialogOverlay = dialog
+    ? (
         <div
-          className="fixed inset-0 z-[10000] flex items-center justify-center bg-gray-950/45 p-4 backdrop-blur-sm"
+          className="fixed inset-0 flex items-center justify-center bg-gray-950/45 p-4 backdrop-blur-sm"
+          style={{ zIndex: 2147483647 }}
           onMouseDown={event => {
             if (event.target === event.currentTarget && dialog.kind === 'confirm') close(false);
           }}
@@ -74,7 +74,15 @@ export default function DialogHost({ children }: { children: ReactNode }) {
             </div>
           </section>
         </div>
-      )}
+      )
+    : null;
+
+  return (
+    <>
+      {children}
+      {dialogOverlay && typeof document !== 'undefined'
+        ? createPortal(dialogOverlay, document.body)
+        : null}
     </>
   );
 }
