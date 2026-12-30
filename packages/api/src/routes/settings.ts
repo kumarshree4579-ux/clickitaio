@@ -35,7 +35,7 @@ function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): nu
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-
+async function getSettings() {
   let s = await StoreSettings.findOne();
   if (!s) s = await StoreSettings.create({});
   return s;
