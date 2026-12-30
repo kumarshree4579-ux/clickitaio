@@ -1,4 +1,3 @@
-import { Expo } from 'expo-server-sdk';
 import { StoreSettings } from '../models/storeSettings';
 import { User } from '../models/user';
 import { DeviceToken } from '../models/deviceToken';
@@ -8,6 +7,27 @@ type WebPushModule = {
   setVapidDetails(subject: string, publicKey: string, privateKey: string): void;
   sendNotification(subscription: { endpoint: string; keys: { p256dh: string; auth: string } }, payload: string): Promise<unknown>;
 };
+
+type ExpoModule = {
+  Expo: new () => {
+    chunkPushNotifications(messages: unknown[]): unknown[][];
+    sendPushNotificationsAsync(chunk: unknown[]): Promise<Array<{ status: string; message?: string; details?: unknown }>>;
+  };
+  isExpoPushToken(token: string): boolean;
+};
+
+let expoPromise: Promise<ExpoModule> | null = null;
+
+async function loadExpo(): Promise<ExpoModule> {
+  if (!expoPromise) {
+    expoPromise = (Function('specifier', 'return import(specifier)')('expo-server-sdk') as Promise<unknown>)
+      .then(module => {
+        const loaded = module as ExpoModule & { default?: ExpoModule };
+        return loaded.default || loaded;
+      });
+  }
+  return expoPromise;
+}
 
 let webPushPromise: Promise<WebPushModule> | null = null;
 
@@ -86,32 +106,35 @@ export async function sendNewOrderPush(order: { _id: unknown; orderNumber: strin
     }));
   }
 
-  const expo = new Expo();
-  const messages = devices
-    .filter(device => Expo.isExpoPushToken(device.token))
-    .map(device => ({
-      to: device.token,
-      title: 'New order received',
-      body: messageBody,
-      sound: silent ? null : 'default' as const,
-      priority: 'high' as const,
-      channelId: 'default',
-      data: { type: 'new_order', orderId: String(order._id), url: '/dashboard/orders' },
-    }));
+  if (devices.length) {
+    const expoSdk = await loadExpo();
+    const expo = new expoSdk.Expo();
+    const messages = devices
+      .filter(device => expoSdk.isExpoPushToken(device.token))
+      .map(device => ({
+        to: device.token,
+        title: 'New order received',
+        body: messageBody,
+        sound: silent ? null : 'default' as const,
+        priority: 'high' as const,
+        channelId: 'default',
+        data: { type: 'new_order', orderId: String(order._id), url: '/dashboard/orders' },
+      }));
 
-  for (const chunk of expo.chunkPushNotifications(messages)) {
-    try {
-      const tickets = await expo.sendPushNotificationsAsync(chunk);
-      tickets.forEach(ticket => {
-        if (ticket.status === 'error') {
-          console.error('Failed to send new-order APK push:', {
-            message: ticket.message,
-            details: ticket.details,
-          });
-        }
-      });
-    } catch (error) {
-      console.error('Failed to send new-order APK push chunk:', error);
+    for (const chunk of expo.chunkPushNotifications(messages)) {
+      try {
+        const tickets = await expo.sendPushNotificationsAsync(chunk);
+        tickets.forEach(ticket => {
+          if (ticket.status === 'error') {
+            console.error('Failed to send new-order APK push:', {
+              message: ticket.message,
+              details: ticket.details,
+            });
+          }
+        });
+      } catch (error) {
+        console.error('Failed to send new-order APK push chunk:', error);
+      }
     }
   }
 }
@@ -138,12 +161,15 @@ export async function sendCustomerPush(customerId: string, payload: { title: str
     }));
   }
 
-  const expo = new Expo();
-  const messages = devices
-    .filter(d => Expo.isExpoPushToken(d.token))
-    .map(d => ({ to: d.token, title: payload.title, body: payload.body, sound: 'default' as const, priority: 'high' as const, channelId: 'default', data: payload.data || {} }));
-  for (const chunk of expo.chunkPushNotifications(messages)) {
-    try { await expo.sendPushNotificationsAsync(chunk); } catch (err) { console.error('Customer APK push failed:', err); }
+  if (devices.length) {
+    const expoSdk = await loadExpo();
+    const expo = new expoSdk.Expo();
+    const messages = devices
+      .filter(d => expoSdk.isExpoPushToken(d.token))
+      .map(d => ({ to: d.token, title: payload.title, body: payload.body, sound: 'default' as const, priority: 'high' as const, channelId: 'default', data: payload.data || {} }));
+    for (const chunk of expo.chunkPushNotifications(messages)) {
+      try { await expo.sendPushNotificationsAsync(chunk); } catch (err) { console.error('Customer APK push failed:', err); }
+    }
   }
 }
 

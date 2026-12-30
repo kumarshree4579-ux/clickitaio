@@ -2,13 +2,26 @@ import { Router, Request, Response } from 'express';
 import { DeviceToken } from '../models/deviceToken';
 import { requireAuth, requireRole, optionalAuth, AuthedRequest } from '../middleware/auth';
 import { sse } from '../services/sse';
-import { Expo } from 'expo-server-sdk';
 import { WebPushSubscription } from '../models/webPushSubscription';
 import { getWebPushPublicKey, sendMarketingWebPush } from '../services/webPush';
 import rateLimit from 'express-rate-limit';
 
 const router = Router();
-const expo = new Expo();
+
+type ExpoSdk = {
+  Expo: new () => {
+    chunkPushNotifications(messages: unknown[]): unknown[][];
+    sendPushNotificationsAsync(chunk: unknown[]): Promise<unknown>;
+  };
+  isExpoPushToken(token: string): boolean;
+};
+
+async function loadExpoSdk(): Promise<ExpoSdk> {
+  const module = await (Function('specifier', 'return import(specifier)')('expo-server-sdk') as Promise<unknown>);
+  const loaded = module as ExpoSdk & { default?: ExpoSdk };
+  return loaded.default || loaded;
+}
+
 const webPushSubscriptionLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
@@ -115,9 +128,11 @@ router.post('/broadcast', requireAuth, requireRole('super_admin', 'order_manager
     // 2. Broadcast via Expo Push API (for APK installations)
     const devices = await DeviceToken.find();
     const messages = [];
+    const expoSdk = await loadExpoSdk();
+    const expo = new expoSdk.Expo();
 
     for (const device of devices) {
-      if (!Expo.isExpoPushToken(device.token)) continue;
+      if (!expoSdk.isExpoPushToken(device.token)) continue;
       messages.push({
         to: device.token,
         sound: 'default' as 'default',
