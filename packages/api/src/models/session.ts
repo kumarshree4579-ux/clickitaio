@@ -7,6 +7,7 @@ export interface ISession extends Document {
   ip: string;
   lastActive: Date;
   expiresAt: Date;
+  createdAt: Date;
 }
 
 const SessionSchema = new Schema<ISession>({

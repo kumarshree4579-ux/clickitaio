@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState, useRef, type ReactNode } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { showAlert, showConfirm } from '@ecom/shared/dialog';
 import { apiFetch } from '../../../lib/apiFetch';
 import ThemeEditor from './ThemeEditor';
@@ -43,6 +44,7 @@ const Card = ({ title, desc, children, extra }: SettingsCardProps) => (
 );
 
 export default function SettingsPage() {
+  const searchParams = useSearchParams();
   const [settings, setSettings] = useState<any>(null);
   const [settingsError, setSettingsError] = useState('');
   const [settingsRetry, setSettingsRetry] = useState(0);
@@ -50,6 +52,7 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [sessions, setSessions] = useState<AdminSession[]>([]);
+  const [categories, setCategories] = useState<any[]>([]);
   const [drawingZone, setDrawingZone] = useState(false);
   const [newZoneName, setNewZoneName] = useState('');
   const [drawPointCount, setDrawPointCount] = useState(0);
@@ -81,19 +84,30 @@ export default function SettingsPage() {
         console.error('Could not load store settings:', error);
         setSettingsError(error instanceof Error ? error.message : 'Could not load store settings.');
       });
-    apiFetch(`/auth/sessions`)
+    const refreshToken = localStorage.getItem('refreshToken');
+    apiFetch(`/auth/sessions${refreshToken ? `?refreshToken=${encodeURIComponent(refreshToken)}` : ''}`)
       .then(async response => {
         const data = await response.json().catch(() => []);
         setSessions(response.ok && Array.isArray(data) ? data : []);
       })
       .catch(() => setSessions([]));
+    apiFetch(`/categories`)
+      .then(async response => {
+        const data = await response.json().catch(() => []);
+        setCategories(response.ok && Array.isArray(data) ? data : []);
+      })
+      .catch(() => setCategories([]));
   }, [settingsRetry]);
 
   async function revokeSession(id: string) {
     if (!await showConfirm('Log out this device?', 'Log out?')) return;
-    const res = await apiFetch(`/auth/sessions/${id}`, { method: 'DELETE' });
+    const refreshToken = localStorage.getItem('refreshToken');
+    const query = id === 'current' && refreshToken ? `?refreshToken=${encodeURIComponent(refreshToken)}` : '';
+    const res = await apiFetch(`/auth/sessions/${id}${query}`, { method: 'DELETE' });
     if (res.ok) {
-      setSessions(current => current.filter(session => session._id !== id));
+      setSessions(current => id === 'current'
+        ? current.filter(session => !session.isCurrent)
+        : current.filter(session => session._id !== id));
       if (id === 'current') {
         window.location.reload();
       }
@@ -251,7 +265,35 @@ export default function SettingsPage() {
     renderZones(mapInstanceRef.current, updated);
   }
 
-  const initialLoadDone = useRef(false);
+  function getCategoryParentId(category: any): string | null {
+    if (!category.parent) return null;
+    return typeof category.parent === 'string' ? category.parent : category.parent._id || null;
+  }
+
+  function getDescendantCategorySlugs(categoryId: string): string[] {
+    const found: string[] = [];
+    const visited = new Set([categoryId]);
+    const pending = [categoryId];
+    while (pending.length) {
+      const parentId = pending.pop();
+      if (!parentId) continue;
+      categories.forEach(category => {
+        if (getCategoryParentId(category) !== parentId || visited.has(category._id)) return;
+        visited.add(category._id);
+        found.push(category.slug);
+        pending.push(category._id);
+      });
+    }
+    return found;
+  }
+
+  function updateTopbarTab(index: number, update: (tab: any) => any) {
+    setSettings((current: any) => ({
+      ...current,
+      topbarTabs: current.topbarTabs.map((tab: any, tabIndex: number) =>
+        tabIndex === index ? update(tab) : tab),
+    }));
+  }
 
   const save = useCallback(async () => {
     setSaving(true);
@@ -277,19 +319,10 @@ export default function SettingsPage() {
     }
   }, [settings]);
 
-  useEffect(() => {
-    if (!settings) return;
-    if (!initialLoadDone.current) {
-      initialLoadDone.current = true;
-      return;
-    }
-    const t = setTimeout(() => {
-      void save();
-    }, 1000);
-    return () => clearTimeout(t);
-  }, [save, settings]);
-
-  const [activeTab, setActiveTab] = useState('general');
+  const [activeTab, setActiveTab] = useState(() => {
+    const tab = searchParams.get('tab');
+    return ['delivery', 'general', 'appearance', 'notifications', 'security'].includes(tab || '') ? tab! : 'general';
+  });
 
 
   if (!settings) {
@@ -338,17 +371,26 @@ export default function SettingsPage() {
               ) : saved ? (
                 <><svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="m5 12 4 4L19 6" /></svg> All changes saved</>
               ) : (
-                <><span className="h-2 w-2 rounded-full bg-emerald-500" /> Auto-save on</>
+                <><span className="h-2 w-2 rounded-full bg-slate-400" /> Unsaved changes</>
               )}
           </div>
+          <button
+            type="button"
+            onClick={() => void save()}
+            disabled={!settings || saving}
+            className="inline-flex min-h-10 items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
+          >
+            {saving ? 'Saving...' : 'Save Changes'}
+          </button>
         </div>
       </header>
 
       <nav aria-label="Settings sections" className="-mx-1 overflow-x-auto px-1 pb-1">
-        <div className="flex min-w-max gap-2 sm:grid sm:min-w-0 sm:grid-cols-4 sm:gap-3">
+        <div className="flex min-w-max gap-2 sm:grid sm:min-w-0 sm:grid-cols-5 sm:gap-3">
         {[
           { id: 'delivery', name: 'Delivery Areas', description: 'Map and service zones', icon: '📍' },
           { id: 'general', name: 'Store Setup', description: 'Payments, status and pricing', icon: '⚙️' },
+          { id: 'appearance', name: 'Appearance', description: 'Theme and storefront tabs', icon: '🎨' },
           { id: 'notifications', name: 'Order Alerts', description: 'Sound and duration', icon: '🔔' },
           { id: 'security', name: 'Security', description: 'Signed-in devices', icon: '🔐' },
         ].map(t => (
@@ -484,6 +526,38 @@ export default function SettingsPage() {
         <div className={activeTab === 'general' ? 'block' : 'hidden'}>
           <div className="space-y-5 sm:space-y-6">
             <div className="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-2">
+              <Card title="Store Identity" desc="Name, contact details, address, and currency shown across the storefront.">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-gray-700">Store Name</label>
+                    <input className={inp} value={settings.storeName || ''} onChange={e => setSettings((s: any) => ({ ...s, storeName: e.target.value }))} />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-gray-700">Support Email</label>
+                    <input type="email" className={inp} value={settings.storeEmail || ''} onChange={e => setSettings((s: any) => ({ ...s, storeEmail: e.target.value }))} />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-gray-700">Support Phone</label>
+                    <input className={inp} value={settings.storePhone || ''} onChange={e => setSettings((s: any) => ({ ...s, storePhone: e.target.value }))} />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-gray-700">Currency</label>
+                    <div className="flex gap-2">
+                      <input className={`${inp} max-w-24`} value={settings.currency || 'INR'} maxLength={3} onChange={e => setSettings((s: any) => ({ ...s, currency: e.target.value.toUpperCase() }))} />
+                      <input className={`${inp} max-w-20`} value={settings.currencySymbol || '₹'} maxLength={5} onChange={e => setSettings((s: any) => ({ ...s, currencySymbol: e.target.value }))} />
+                    </div>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-xs font-medium text-gray-700">Store Address</label>
+                    <textarea className={inp} rows={2} value={settings.storeAddress || ''} onChange={e => setSettings((s: any) => ({ ...s, storeAddress: e.target.value }))} />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-xs font-medium text-gray-700">Logo URL</label>
+                    <input className={inp} value={settings.logoUrl || ''} placeholder="https://..." onChange={e => setSettings((s: any) => ({ ...s, logoUrl: e.target.value }))} />
+                  </div>
+                </div>
+              </Card>
+
               <Card title="Store Availability" desc="Pause the customer-facing storefront while you make updates. The Admin panel stays available.">
                 <div className="space-y-4">
                   <div className="flex items-center justify-between gap-4 rounded-lg border border-gray-100 bg-gray-50/50 p-3">
@@ -714,23 +788,78 @@ export default function SettingsPage() {
                 </Card>
               </div>
 
-              <div className="xl:col-span-2">
-                <Card title="App Theme" desc="Customize web app branding and preview changes live.">
-                  <ThemeEditor
-                    initialTheme={settings.appTheme}
-                    initialBgImage={settings.backgroundImage}
-                    savedThemes={settings.savedThemes}
-                    onSave={(themeUpdates: any) => {
-                      setSettings((s: any) => ({ ...s, ...themeUpdates }));
-                    }}
-                  />
-                </Card>
-              </div>
             </div>
 
           </div>
         </div>
 
+        <div className={activeTab === 'appearance' ? 'block' : 'hidden'}>
+          <div className="max-w-5xl space-y-6">
+            <Card title="App Theme" desc="Customize colors and the storefront background.">
+              <ThemeEditor
+                initialTheme={settings.appTheme}
+                initialBgImage={settings.backgroundImage}
+                savedThemes={settings.savedThemes}
+                onSave={(themeUpdates: any) => setSettings((s: any) => ({ ...s, ...themeUpdates }))}
+              />
+            </Card>
+            <Card title="Storefront Navigation" desc="Category shortcuts shown across the customer storefront.">
+              <div className="space-y-3">
+                {(settings.topbarTabs || []).map((tab: any, index: number) => (
+                  <div key={index} className="rounded-xl border border-slate-200 p-4">
+                    <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(220px,1.4fr)_auto] sm:items-center">
+                      <input
+                        className={inp}
+                        value={tab.label || ''}
+                        placeholder="Tab label"
+                        onChange={e => updateTopbarTab(index, current => ({ ...current, label: e.target.value }))}
+                      />
+                      <select
+                        className={inp}
+                        value={(tab.categorySlugs || (tab.categorySlug ? [tab.categorySlug] : []))[0] || ''}
+                        onChange={e => {
+                          const category = categories.find(item => item.slug === e.target.value);
+                          const slugs = category ? [category.slug, ...getDescendantCategorySlugs(category._id)] : [];
+                          updateTopbarTab(index, current => ({ ...current, categorySlugs: slugs, categorySlug: undefined }));
+                        }}
+                      >
+                        <option value="">Select category...</option>
+                        {categories.filter(category => !getCategoryParentId(category)).map(category => (
+                          <option key={category._id} value={category.slug}>{category.name}</option>
+                        ))}
+                      </select>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={tab.isActive !== false}
+                          onClick={() => updateTopbarTab(index, current => ({ ...current, isActive: current.isActive === false }))}
+                          className={`relative h-7 w-12 rounded-full ${tab.isActive !== false ? 'bg-emerald-500' : 'bg-slate-300'}`}
+                        >
+                          <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform ${tab.isActive !== false ? 'translate-x-5' : 'translate-x-0.5'}`} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSettings((current: any) => ({ ...current, topbarTabs: current.topbarTabs.filter((_: any, i: number) => i !== index) }))}
+                          className="rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-xs font-bold text-red-600"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setSettings((current: any) => ({ ...current, topbarTabs: [...(current.topbarTabs || []), { label: 'New Tab', categorySlugs: [], isActive: true }] }))}
+                  className="rounded-lg bg-indigo-50 px-4 py-2.5 text-sm font-bold text-indigo-700 hover:bg-indigo-100"
+                >
+                  + Add Tab
+                </button>
+              </div>
+            </Card>
+          </div>
+        </div>
 
         
         {/* ── Notifications Tab ── */}

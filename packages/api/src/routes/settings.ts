@@ -102,6 +102,13 @@ async function getSettings() {
 router.get('/public', async (_req: Request, res: Response) => {
   const s = await getSettings();
   return res.json({
+    storeName: s.storeName,
+    storeEmail: s.storeEmail,
+    storePhone: s.storePhone,
+    storeAddress: s.storeAddress,
+    logoUrl: s.logoUrl,
+    currency: s.currency,
+    currencySymbol: s.currencySymbol,
     backgroundImage: s.backgroundImage,
     storeLocation: s.storeLocation,
     estimatedDeliveryMinutes: s.estimatedDeliveryMinutes,
@@ -217,7 +224,7 @@ router.put('/', requireAuth, requireRole('super_admin'), async (req: Request, re
     'deliveryZones', 'topbarTabs', 'appTheme', 'orderAlertSound', 'orderAlertDuration', 'savedThemes',
     'distanceDeliveryPricing',
   ];
-  const safe = Object.fromEntries(Object.entries(req.body).filter(([k]) => ALLOWED.includes(k)));
+  const safe = Object.fromEntries(Object.entries(parsed.data).filter(([k]) => ALLOWED.includes(k)));
   let s = await StoreSettings.findOne();
   if (!s) s = await StoreSettings.create(safe);
   else s.set(safe);

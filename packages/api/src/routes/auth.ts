@@ -175,12 +175,26 @@ router.put('/me', requireAuth, validate(ProfileUpdateSchema), async (req: Authed
 
 // GET /auth/sessions — list active sessions for current user
 router.get('/sessions', requireAuth, async (req: AuthedRequest, res: Response) => {
-  const sessions = await Session.find({ user: req.user!.sub }).sort({ lastActive: -1 }).select('userAgent ip lastActive createdAt');
-  return res.json(sessions);
+  const sessions = await Session.find({ user: req.user!.sub }).sort({ lastActive: -1 }).select('_id userAgent ip lastActive createdAt refreshToken');
+  const refreshToken = typeof req.query.refreshToken === 'string' ? req.query.refreshToken : null;
+  return res.json(sessions.map(session => ({
+    _id: session._id,
+    userAgent: session.userAgent,
+    ip: session.ip,
+    lastActive: session.lastActive,
+    createdAt: session.createdAt,
+    isCurrent: Boolean(refreshToken && session.refreshToken === refreshToken),
+  })));
 });
 
 // DELETE /auth/sessions/:id — revoke a specific session
 router.delete('/sessions/:id', requireAuth, async (req: AuthedRequest, res: Response) => {
+  if (req.params.id === 'current') {
+    const refreshToken = typeof req.query.refreshToken === 'string' ? req.query.refreshToken : null;
+    if (!refreshToken) return res.status(400).json({ error: 'Current refresh token is required' });
+    await Session.findOneAndDelete({ refreshToken, user: req.user!.sub });
+    return res.json({ success: true });
+  }
   await Session.findOneAndDelete({ _id: req.params.id, user: req.user!.sub });
   return res.json({ success: true });
 });
