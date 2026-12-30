@@ -12,6 +12,7 @@ import RealtimeListener from '../components/RealtimeListener';
 import GlobalHeader from '../components/GlobalHeader';
 import AuthAwareFooter from '../components/AuthAwareFooter';
 import DialogHost from '@ecom/shared/DialogHost';
+import { Analytics } from '@vercel/analytics/next';
 
 const geist = Geist({ variable: '--font-geist-sans', subsets: ['latin'] });
 
@@ -117,6 +118,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </LocationProvider>
         )}
         </DialogHost>
+        <Analytics />
       </body>
     </html>
   );
