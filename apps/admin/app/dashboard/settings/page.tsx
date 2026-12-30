@@ -526,38 +526,6 @@ export default function SettingsPage() {
         <div className={activeTab === 'general' ? 'block' : 'hidden'}>
           <div className="space-y-5 sm:space-y-6">
             <div className="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-2">
-              <Card title="Store Identity" desc="Name, contact details, address, and currency shown across the storefront.">
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-gray-700">Store Name</label>
-                    <input className={inp} value={settings.storeName || ''} onChange={e => setSettings((s: any) => ({ ...s, storeName: e.target.value }))} />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-gray-700">Support Email</label>
-                    <input type="email" className={inp} value={settings.storeEmail || ''} onChange={e => setSettings((s: any) => ({ ...s, storeEmail: e.target.value }))} />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-gray-700">Support Phone</label>
-                    <input className={inp} value={settings.storePhone || ''} onChange={e => setSettings((s: any) => ({ ...s, storePhone: e.target.value }))} />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-gray-700">Currency</label>
-                    <div className="flex gap-2">
-                      <input className={`${inp} max-w-24`} value={settings.currency || 'INR'} maxLength={3} onChange={e => setSettings((s: any) => ({ ...s, currency: e.target.value.toUpperCase() }))} />
-                      <input className={`${inp} max-w-20`} value={settings.currencySymbol || '₹'} maxLength={5} onChange={e => setSettings((s: any) => ({ ...s, currencySymbol: e.target.value }))} />
-                    </div>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="mb-1 block text-xs font-medium text-gray-700">Store Address</label>
-                    <textarea className={inp} rows={2} value={settings.storeAddress || ''} onChange={e => setSettings((s: any) => ({ ...s, storeAddress: e.target.value }))} />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="mb-1 block text-xs font-medium text-gray-700">Logo URL</label>
-                    <input className={inp} value={settings.logoUrl || ''} placeholder="https://..." onChange={e => setSettings((s: any) => ({ ...s, logoUrl: e.target.value }))} />
-                  </div>
-                </div>
-              </Card>
-
               <Card title="Store Availability" desc="Pause the customer-facing storefront while you make updates. The Admin panel stays available.">
                 <div className="space-y-4">
                   <div className="flex items-center justify-between gap-4 rounded-lg border border-gray-100 bg-gray-50/50 p-3">

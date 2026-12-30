@@ -6,13 +6,6 @@ import { requireAuth, requireRole } from '../middleware/auth';
 const router = Router();
 
 const SettingsUpdateSchema = z.object({
-  storeName: z.string().trim().min(1).max(100).optional(),
-  storeEmail: z.string().email().or(z.literal('')).optional(),
-  storePhone: z.string().trim().max(30).optional(),
-  storeAddress: z.string().trim().max(500).optional(),
-  logoUrl: z.string().url().or(z.literal('')).optional(),
-  currency: z.string().length(3).optional(),
-  currencySymbol: z.string().trim().min(1).max(5).optional(),
   storeLocation: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).optional(),
   backgroundImage: z.string().url().or(z.literal('')).optional(),
   estimatedDeliveryMinutes: z.number().int().min(1).max(1440).optional(),
@@ -102,13 +95,6 @@ async function getSettings() {
 router.get('/public', async (_req: Request, res: Response) => {
   const s = await getSettings();
   return res.json({
-    storeName: s.storeName,
-    storeEmail: s.storeEmail,
-    storePhone: s.storePhone,
-    storeAddress: s.storeAddress,
-    logoUrl: s.logoUrl,
-    currency: s.currency,
-    currencySymbol: s.currencySymbol,
     backgroundImage: s.backgroundImage,
     storeLocation: s.storeLocation,
     estimatedDeliveryMinutes: s.estimatedDeliveryMinutes,
@@ -216,8 +202,8 @@ router.put('/', requireAuth, requireRole('super_admin'), async (req: Request, re
     });
   }
   const ALLOWED = [
-    'storeName', 'storeEmail', 'storePhone', 'storeAddress', 'storeLocation',
-    'backgroundImage', 'logoUrl', 'currency', 'currencySymbol',
+    'storeLocation',
+    'backgroundImage',
     'estimatedDeliveryMinutes', 'isDeliveryEnabled', 'isOnlinePaymentEnabled',
     'maintenanceMode', 'maintenanceMessage', 'minOrderAmount',
     'freeDeliveryAbove', 'deliveryCharge', 'deliveryMessage', 'unserviceableMessage',
