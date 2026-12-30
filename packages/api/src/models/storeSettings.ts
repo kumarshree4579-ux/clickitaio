@@ -18,6 +18,13 @@ export interface IDistanceDeliveryPricing {
 }
 
 export interface IStoreSettings extends Document {
+  storeName: string;
+  storeEmail: string;
+  storePhone: string;
+  storeAddress: string;
+  logoUrl: string;
+  currency: string;
+  currencySymbol: string;
   backgroundImage: string;
   storeLocation: { lat: number; lng: number };
   deliveryZones: IDeliveryZone[];
@@ -40,6 +47,13 @@ export interface IStoreSettings extends Document {
 }
 
 const StoreSettingsSchema = new Schema<IStoreSettings>({
+  storeName: { type: String, default: 'Clickit' },
+  storeEmail: { type: String, default: '' },
+  storePhone: { type: String, default: '' },
+  storeAddress: { type: String, default: '' },
+  logoUrl: { type: String, default: '' },
+  currency: { type: String, default: 'INR' },
+  currencySymbol: { type: String, default: '₹' },
   backgroundImage: { type: String, default: '' },
   storeLocation: {
     lat: { type: Number, default: 20.5937 },

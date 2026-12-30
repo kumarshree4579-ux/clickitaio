@@ -203,8 +203,20 @@ router.post('/', requireAuth, requireRole('super_admin', 'inventory_staff'), val
   }
 });
 
-router.put('/:id', requireAuth, requireRole('super_admin', 'inventory_staff'), validate(ProductSchema.partial()), async (req: AuthedRequest, res: Response) => {
-  const product = await Product.findByIdAndUpdate(req.params.id, req.body, { new: true });
+router.put('/:id', requireAuth, requireRole('super_admin', 'inventory_staff'), async (req: AuthedRequest, res: Response) => {
+  // Validate only the keys the client actually sent — never let Zod defaults
+  // (e.g. images: [], tags: []) overwrite existing data on a partial update.
+  const sentKeys = Object.keys(req.body);
+  const partialResult = ProductSchema.partial().safeParse(req.body);
+  if (!partialResult.success) {
+    const details = partialResult.error.issues.map((e: any) => ({ field: e.path.join('.'), message: e.message }));
+    return res.status(400).json({ error: details[0] ? `${details[0].field}: ${details[0].message}` : 'Validation failed', details });
+  }
+  const patch: Record<string, unknown> = {};
+  for (const key of sentKeys) {
+    if (key in partialResult.data) patch[key] = (partialResult.data as any)[key];
+  }
+  const product = await Product.findByIdAndUpdate(req.params.id, { $set: patch }, { new: true });
   if (!product) return res.status(404).json({ error: 'Not found' });
   return res.json(product);
 });

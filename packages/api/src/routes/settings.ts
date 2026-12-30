@@ -1,8 +1,65 @@
 import { Router, Request, Response } from 'express';
+import { z } from 'zod';
 import { StoreSettings } from '../models/storeSettings';
 import { requireAuth, requireRole } from '../middleware/auth';
 
 const router = Router();
+
+const SettingsUpdateSchema = z.object({
+  storeName: z.string().trim().min(1).max(100).optional(),
+  storeEmail: z.string().email().or(z.literal('')).optional(),
+  storePhone: z.string().trim().max(30).optional(),
+  storeAddress: z.string().trim().max(500).optional(),
+  logoUrl: z.string().url().or(z.literal('')).optional(),
+  currency: z.string().length(3).optional(),
+  currencySymbol: z.string().trim().min(1).max(5).optional(),
+  storeLocation: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).optional(),
+  backgroundImage: z.string().url().or(z.literal('')).optional(),
+  estimatedDeliveryMinutes: z.number().int().min(1).max(1440).optional(),
+  deliveryMessage: z.string().trim().max(300).optional(),
+  unserviceableMessage: z.string().trim().max(300).optional(),
+  isDeliveryEnabled: z.boolean().optional(),
+  isOnlinePaymentEnabled: z.boolean().optional(),
+  maintenanceMode: z.boolean().optional(),
+  maintenanceMessage: z.string().trim().max(500).optional(),
+  minOrderAmount: z.number().min(0).optional(),
+  freeDeliveryAbove: z.number().min(0).optional(),
+  deliveryCharge: z.number().min(0).optional(),
+  deliveryZones: z.array(z.object({
+    name: z.string().trim().min(1).max(100),
+    coordinates: z.array(z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)])).min(3),
+    isActive: z.boolean(),
+  })).optional(),
+  topbarTabs: z.array(z.object({
+    label: z.string().trim().min(1).max(50),
+    categorySlug: z.string().optional(),
+    categorySlugs: z.array(z.string()).optional(),
+    isActive: z.boolean(),
+  })).optional(),
+  appTheme: z.object({
+    primaryColor: z.string().regex(/^#[0-9a-f]{6}$/i),
+    secondaryColor: z.string().regex(/^#[0-9a-f]{6}$/i),
+    activeThemeName: z.string().trim().min(1).max(50),
+  }).optional(),
+  orderAlertSound: z.enum(['beep', 'chime', 'bell', 'urgent', 'none']).optional(),
+  orderAlertDuration: z.number().int().min(3).max(30).optional(),
+  savedThemes: z.array(z.object({
+    name: z.string().trim().min(1).max(50),
+    primaryColor: z.string().regex(/^#[0-9a-f]{6}$/i),
+    secondaryColor: z.string().regex(/^#[0-9a-f]{6}$/i),
+    backgroundImage: z.string(),
+  })).optional(),
+  distanceDeliveryPricing: z.object({
+    enabled: z.boolean(),
+    ratePerKm: z.number().min(0),
+    minFee: z.number().min(0),
+    maxFee: z.number().min(0),
+    applyBelowOrderAmount: z.number().min(0),
+    flatFeeAboveOrderAmount: z.number().min(0),
+    flatFee: z.number().min(0),
+    freeAboveOrderAmount: z.number().min(0),
+  }).optional(),
+}).strict();
 
 // Point-in-polygon using ray casting
 function pointInPolygon(lat: number, lng: number, coords: [number, number][]): boolean {
@@ -55,6 +112,9 @@ router.get('/public', async (_req: Request, res: Response) => {
     minOrderAmount: s.minOrderAmount,
     freeDeliveryAbove: s.freeDeliveryAbove,
     deliveryCharge: s.deliveryCharge,
+    deliveryZones: s.deliveryZones,
+    deliveryMessage: s.deliveryMessage,
+    unserviceableMessage: s.unserviceableMessage,
     hasZones: s.deliveryZones.filter(z => z.isActive).length > 0,
     topbarTabs: s.topbarTabs,
     appTheme: s.appTheme,
@@ -138,6 +198,16 @@ router.get('/', requireAuth, requireRole('super_admin'), async (_req, res: Respo
 
 // Admin: update settings
 router.put('/', requireAuth, requireRole('super_admin'), async (req: Request, res: Response) => {
+  const parsed = SettingsUpdateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: 'Invalid store settings',
+      details: parsed.error.issues.map(issue => ({
+        field: issue.path.join('.'),
+        message: issue.message,
+      })),
+    });
+  }
   const ALLOWED = [
     'storeName', 'storeEmail', 'storePhone', 'storeAddress', 'storeLocation',
     'backgroundImage', 'logoUrl', 'currency', 'currencySymbol',
