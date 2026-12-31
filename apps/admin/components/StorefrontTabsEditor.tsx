@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import type { TopbarTabData } from '../lib/settingsPayload';
 
 export interface TabCategoryOption {
@@ -52,6 +53,15 @@ export function getCategoryDepth(
   return 1 + getCategoryDepth(categories, parentId, nextVisited);
 }
 
+export function getDirectChildren(
+  categories: TabCategoryOption[],
+  categoryId: string,
+): TabCategoryOption[] {
+  return categories
+    .filter(cat => getCategoryParentId(cat) === categoryId)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export default function StorefrontTabsEditor({
   tabs,
   categories,
@@ -61,6 +71,12 @@ export default function StorefrontTabsEditor({
   categories: TabCategoryOption[];
   onChange: (tabs: TopbarTabData[]) => void;
 }) {
+  const [expandedTabs, setExpandedTabs] = useState<Record<string, boolean>>({});
+
+  function toggleExpanded(tabKey: string) {
+    setExpandedTabs(current => ({ ...current, [tabKey]: !current[tabKey] }));
+  }
+
   function updateTab(index: number, patch: Partial<TopbarTabData>) {
     onChange(tabs.map((t, i) => (i === index ? { ...t, ...patch } : t)));
   }
@@ -108,40 +124,90 @@ export default function StorefrontTabsEditor({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-500 mb-1">Categories</label>
-                  <div className="max-h-44 overflow-y-auto rounded-lg border border-gray-200 p-2">
-                    {categories.length === 0 ? (
-                      <p className="px-2 py-3 text-xs text-gray-400">No categories available.</p>
+                  <label className="block text-xs font-medium text-gray-500 mb-2">Main Categories</label>
+                  <div className="max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/40 p-2">
+                    {categories.filter(cat => !getCategoryParentId(cat)).length === 0 ? (
+                      <p className="px-3 py-4 text-xs text-gray-400">No main categories available.</p>
                     ) : (
                       <div className="space-y-1">
                         {categories
-                          .slice()
-                          .sort((a, b) => getCategoryDepth(categories, a._id) - getCategoryDepth(categories, b._id) || a.name.localeCompare(b.name))
-                          .map(cat => {
-                            const checked = selectedSlugs.includes(cat.slug);
-                            const depth = getCategoryDepth(categories, cat._id);
+                          .filter(cat => !getCategoryParentId(cat))
+                          .sort((a, b) => a.name.localeCompare(b.name))
+                          .map(mainCat => {
+                            const childCategories = getDirectChildren(categories, mainCat._id);
+                            const descendantSlugs = getDescendantCategorySlugs(categories, mainCat._id);
+                            const mainChecked = selectedSlugs.includes(mainCat.slug);
+                            const tabKey = `${tab._id || index}-${mainCat._id}`;
+                            const expanded = expandedTabs[tabKey] === true;
+
                             return (
-                              <label
-                                key={cat._id}
-                                className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-gray-700 hover:bg-slate-50"
-                                style={{ paddingLeft: `${8 + depth * 14}px` }}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  onChange={e => {
-                                    const slugs = e.target.checked
-                                      ? [...new Set([...selectedSlugs, cat.slug])]
-                                      : selectedSlugs.filter(slug => slug !== cat.slug);
-                                    updateTab(index, {
-                                      categorySlugs: slugs,
-                                      categorySlug: undefined,
-                                    });
-                                  }}
-                                  className="h-4 w-4 shrink-0 accent-indigo-600"
-                                />
-                                <span className="truncate">{cat.name}</span>
-                              </label>
+                              <div key={mainCat._id} className="overflow-hidden rounded-lg border border-transparent bg-white">
+                                <div className="flex min-h-11 items-center gap-2 px-2 py-1.5">
+                                  <input
+                                    type="checkbox"
+                                    checked={mainChecked}
+                                    onChange={e => {
+                                      const mainAndChildren = [mainCat.slug, ...descendantSlugs];
+                                      const slugs = e.target.checked
+                                        ? [...new Set([...selectedSlugs, ...mainAndChildren])]
+                                        : selectedSlugs.filter(slug => !mainAndChildren.includes(slug));
+                                      updateTab(index, {
+                                        categorySlugs: slugs,
+                                        categorySlug: undefined,
+                                      });
+                                    }}
+                                    className="h-4 w-4 shrink-0 accent-indigo-600"
+                                    aria-label={`Select ${mainCat.name}`}
+                                  />
+                                  <span className="min-w-0 flex-1 truncate text-sm font-semibold text-gray-700">
+                                    {mainCat.name}
+                                  </span>
+                                  {childCategories.length > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleExpanded(tabKey)}
+                                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:bg-slate-100 hover:text-gray-700"
+                                      aria-expanded={expanded}
+                                      aria-label={`${expanded ? 'Collapse' : 'Expand'} ${mainCat.name} sub-categories`}
+                                    >
+                                      <svg
+                                        viewBox="0 0 20 20"
+                                        fill="currentColor"
+                                        className={`h-4 w-4 transition-transform ${expanded ? 'rotate-90' : ''}`}
+                                        aria-hidden="true"
+                                      >
+                                        <path d="M7.2 4.2a1 1 0 0 1 1.4 0l5 5a1 1 0 0 1 0 1.4l-5 5a1 1 0 1 1-1.4-1.4l4.3-4.3-4.3-4.3a1 1 0 0 1 0-1.4Z" />
+                                      </svg>
+                                    </button>
+                                  )}
+                                </div>
+                                {expanded && childCategories.length > 0 && (
+                                  <div className="border-t border-slate-100 px-3 py-2 pl-7">
+                                    {childCategories.map(child => (
+                                      <label
+                                        key={child._id}
+                                        className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-sm text-gray-600 hover:bg-slate-50"
+                                      >
+                                        <input
+                                          type="checkbox"
+                                          checked={selectedSlugs.includes(child.slug)}
+                                          onChange={e => {
+                                            const slugs = e.target.checked
+                                              ? [...new Set([...selectedSlugs, child.slug])]
+                                              : selectedSlugs.filter(slug => slug !== child.slug);
+                                            updateTab(index, {
+                                              categorySlugs: slugs,
+                                              categorySlug: undefined,
+                                            });
+                                          }}
+                                          className="h-4 w-4 shrink-0 accent-indigo-600"
+                                        />
+                                        <span className="truncate">{child.name}</span>
+                                      </label>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
                             );
                           })}
                       </div>

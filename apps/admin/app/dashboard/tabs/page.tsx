@@ -90,44 +90,74 @@ export default function TabsPage() {
     );
   }
 
+  const activeTabs = tabs.filter(tab => tab.isActive !== false).length;
+
   return (
-    <div className="max-w-3xl">
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-800">Storefront Navigation</h1>
-          <p className="text-sm text-gray-500 mt-1">Category shortcuts shown across the customer storefront. Each tab can include multiple categories.</p>
+    <div className="mx-auto max-w-5xl">
+      <div className="mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-col gap-5 bg-gradient-to-r from-indigo-50 via-white to-emerald-50 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+          <div className="flex items-start gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-md">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className="h-6 w-6" strokeWidth="1.8" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16M7 4v4M12 10v4M17 16v4" />
+              </svg>
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Storefront Navigation</h1>
+              <p className="mt-1 max-w-xl text-sm leading-5 text-slate-500">
+                Category shortcuts shown across the customer storefront. Each tab can include multiple main categories and sub-categories.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void save()}
+            disabled={saving}
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+          >
+            {saving ? (
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+            ) : saved ? (
+              <span>✓</span>
+            ) : null}
+            {saving ? 'Saving...' : saved ? 'Saved' : 'Save Changes'}
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => void save()}
-          disabled={saving}
-          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-50 sm:w-auto"
-        >
-          {saving ? 'Saving...' : saved ? '✓ Saved' : 'Save Changes'}
-        </button>
+        <div className="grid grid-cols-2 border-t border-slate-100 sm:grid-cols-3">
+          <div className="border-r border-slate-100 px-5 py-3 sm:px-7">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Navigation tabs</p>
+            <p className="mt-0.5 text-lg font-bold text-slate-800">{tabs.length}</p>
+          </div>
+          <div className="px-5 py-3 sm:border-r sm:border-slate-100 sm:px-7">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Active tabs</p>
+            <p className="mt-0.5 text-lg font-bold text-emerald-600">{activeTabs}</p>
+          </div>
+          <div className="hidden border-slate-100 px-7 py-3 sm:block">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Categories</p>
+            <p className="mt-0.5 text-lg font-bold text-slate-800">{categories.length}</p>
+          </div>
+        </div>
       </div>
 
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-        <div className="px-5 py-4 border-b border-gray-100 bg-gray-50/50 flex items-center justify-between">
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
           <div>
-            <p className="text-sm font-bold text-gray-700">Navigation Tabs</p>
-            <p className="text-xs text-gray-400 mt-0.5">
-              {tabs.length} tab{tabs.length !== 1 ? 's' : ''} configured
-            </p>
+            <p className="text-sm font-bold text-slate-800">Navigation Configuration</p>
+            <p className="mt-0.5 text-xs text-slate-400">Add tabs, select main categories, and expand sub-categories.</p>
           </div>
         </div>
 
-        <div className="p-4 sm:p-5">
+        <div className="p-4 sm:p-6">
           <StorefrontTabsEditor tabs={tabs} categories={categories} onChange={setTabs} />
         </div>
 
         {tabs.length > 0 && (
-          <div className="px-5 py-4 bg-gray-50/50 border-t border-gray-100 flex justify-end">
+          <div className="flex justify-end border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:px-6">
             <button
               type="button"
               onClick={() => void save()}
               disabled={saving}
-              className="min-h-11 w-full rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-50 sm:w-auto"
+              className="min-h-11 w-full rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
             >
               {saving ? 'Saving...' : saved ? '✓ Saved' : 'Save Changes'}
             </button>
