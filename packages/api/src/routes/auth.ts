@@ -141,6 +141,27 @@ router.post('/refresh', async (req: Request, res: Response) => {
 
 // GET /auth/me — get current user from token
 router.get('/me', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const refreshToken = typeof req.query.refreshToken === 'string' ? req.query.refreshToken : null;
+  if (refreshToken) {
+    try {
+      const payload = verifyRefreshToken(refreshToken) as { sub?: unknown };
+      const activeSession = await Session.findOne({
+        refreshToken,
+        user: req.user!.sub,
+        expiresAt: { $gt: new Date() },
+      }).select('_id');
+      if (
+        !activeSession
+        || typeof payload.sub !== 'string'
+        || payload.sub !== req.user!.sub
+      ) {
+        return res.status(401).json({ error: 'Session expired or revoked' });
+      }
+    } catch {
+      return res.status(401).json({ error: 'Session expired or revoked' });
+    }
+  }
+
   const user = await User.findById(req.user!.sub).select('name email mobile gender dateOfBirth role isActive');
   if (!user || !user.isActive) return res.status(401).json({ error: 'Unauthorized' });
   return res.json({ id: user._id, name: user.name, email: user.email, mobile: user.mobile, gender: user.gender, dateOfBirth: user.dateOfBirth, role: user.role });

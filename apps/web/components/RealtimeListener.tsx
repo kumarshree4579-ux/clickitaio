@@ -41,7 +41,10 @@ function saveSeenTags(tags: Set<string>): void {
 async function showBrowserNotification(title: string, body: string, tag?: string): Promise<void> {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   try {
-    if ('serviceWorker' in navigator) {
+    // In APK WebView the Notification constructor is bridged to native — use it directly.
+    // In real browsers prefer ServiceWorker so it works in background.
+    const isWebView = !('serviceWorker' in navigator) || navigator.userAgent.includes('wv');
+    if (!isWebView && 'serviceWorker' in navigator) {
       const registration = await navigator.serviceWorker.getRegistration('/');
       if (registration) {
         await registration.showNotification(title, { body, tag, icon: '/unnamed.webp' });
@@ -174,7 +177,16 @@ export default function RealtimeListener() {
     }
 
     function syncWebPushIfGranted() {
-      if (!isWebPushSupported()) return;
+      if (!isWebPushSupported()) {
+        // APK WebView — show the soft prompt so the user opts in deliberately.
+        // Never auto-request; that would fire a system dialog on every open.
+        if ('Notification' in window && Notification.permission === 'default') {
+          let dismissed = false;
+          try { dismissed = localStorage.getItem(PROMPT_DISMISSED_KEY) === 'true'; } catch { dismissed = false; }
+          if (!dismissed && !cancelled) setShowPermissionPrompt(true);
+        }
+        return;
+      }
       if (Notification.permission === 'granted') {
         void enableWebPushForCurrentDevice().catch(error => {
           console.error('Could not sync browser push subscription:', error);
@@ -241,14 +253,20 @@ export default function RealtimeListener() {
   async function handleEnableClick() {
     setEnablingPush(true);
     try {
+      // In APK WebView there's no real service worker, so call requestPermission
+      // directly — this triggers the native Android permission dialog via the JS bridge.
+      if (!isWebPushSupported()) {
+        const result = await Notification.requestPermission();
+        setShowPermissionPrompt(false);
+        if (result !== 'granted') {
+          try { localStorage.setItem(PROMPT_DISMISSED_KEY, 'true'); } catch { /* ignore */ }
+        }
+        return;
+      }
       const enabled = await enableWebPushForCurrentDevice();
       setShowPermissionPrompt(false);
       if (!enabled) {
-        try {
-          localStorage.setItem(PROMPT_DISMISSED_KEY, 'true');
-        } catch {
-          // ignore storage errors
-        }
+        try { localStorage.setItem(PROMPT_DISMISSED_KEY, 'true'); } catch { /* ignore */ }
       }
     } catch (error) {
       console.error('Could not enable notifications:', error);

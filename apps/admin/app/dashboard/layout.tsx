@@ -221,6 +221,23 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     alertSettingsRef.current = alertSettings;
   }, [alertSettings]);
 
+  const showNativeOrderAlert = useCallback((order: IncomingOrder) => {
+    if (alertSettingsRef.current.sound === 'none') return;
+    type NativeShellWindow = Window & {
+      __clickitAdminNative?: boolean;
+      ReactNativeWebView?: { postMessage(message: string): void };
+    };
+    const nativeWindow = window as NativeShellWindow;
+    if (!nativeWindow.__clickitAdminNative || !nativeWindow.ReactNativeWebView) return;
+    nativeWindow.ReactNativeWebView.postMessage(JSON.stringify({
+      type: 'SHOW_NOTIFICATION',
+      title: 'New order received',
+      body: `Order #${order.orderNumber} - ₹${order.total?.toLocaleString('en-IN')}`,
+      tag: `new-order-${order._id}`,
+      url: `/dashboard/orders?newOrderId=${encodeURIComponent(order._id)}`,
+    }));
+  }, []);
+
   // Validate session & role on mount
   useEffect(() => {
     let active = true;
@@ -244,7 +261,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       }
 
       try {
-        const res = await apiFetch('/auth/me');
+        const sessionCheckUrl = refreshToken
+          ? `/auth/me?refreshToken=${encodeURIComponent(refreshToken)}`
+          : '/auth/me';
+        const res = await apiFetch(sessionCheckUrl);
         if (!res.ok) {
           clearAdminSession();
           if (active) {
@@ -281,6 +301,48 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     };
   }, [router]);
 
+  // Recheck the backend session periodically and whenever the app is foregrounded.
+  useEffect(() => {
+    let active = true;
+
+    const checkBackendSession = async () => {
+      const refreshToken = localStorage.getItem('refreshToken');
+      if (!refreshToken) {
+        clearAdminSession();
+        if (active) router.replace('/login');
+        return;
+      }
+
+      try {
+        const res = await apiFetch(
+          `/auth/me?refreshToken=${encodeURIComponent(refreshToken)}`,
+        );
+        if (!res.ok) {
+          clearAdminSession();
+          if (active) router.replace('/login');
+        }
+      } catch (error) {
+        // Preserve the session during temporary network failures.
+        console.warn('Could not check the backend admin session:', error);
+      }
+    };
+
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void checkBackendSession();
+    }, 60 * 1000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') void checkBackendSession();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [router]);
+
   const queueOrder = useCallback((order: IncomingOrder, playAlert = true) => {
     if (!order?._id) return;
     const isNewOrder = !queuedOrderIdsRef.current.has(order._id);
@@ -291,6 +353,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     if (playAlert && !alertedOrderIdsRef.current.has(order._id)) {
       alertedOrderIdsRef.current.add(order._id);
+      showNativeOrderAlert(order);
       void playNotificationSound(
         audioCtxRef,
         soundGainRef,
@@ -301,7 +364,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         navigator.vibrate([600, 250, 600, 250, 600]);
       }
     }
-  }, []);
+  }, [showNativeOrderAlert]);
 
   useEffect(() => {
     return () => {

@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, useCallback, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { showAlert, showConfirm } from '@ecom/shared/dialog';
+import StorefrontTabsEditor from '../../../components/StorefrontTabsEditor';
 import { apiFetch } from '../../../lib/apiFetch';
 import { getStoredAdminUser, type AdminRole } from '../../../lib/auth';
 import { exportToCSV } from '../../../lib/exportCsv';
@@ -263,7 +264,10 @@ function ProductsPageContent() {
   const [form, setForm] = useState<ProductFormState>(emptyForm);
   const [editing, setEditing] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
-  const [activeTab, setActiveTab] = useState<'basic' | 'pricing' | 'variants' | 'details' | 'seo'>('basic');
+  const [activeTab, setActiveTab] = useState<'basic' | 'pricing' | 'variants' | 'details' | 'seo' | 'storefront'>('basic');
+  const [storefrontTabs, setStorefrontTabs] = useState<import('../../../lib/settingsPayload').TopbarTabData[]>([]);
+  const [storefrontCats, setStorefrontCats] = useState<import('../../../components/StorefrontTabsEditor').TabCategoryOption[]>([]);
+  const [savingStorefrontTabs, setSavingStorefrontTabs] = useState(false);
   const [q, setQ] = useState(initialQuery);
   const [filterCat, setFilterCat] = useState('');
   const [missingImages, setMissingImages] = useState(false);
@@ -353,10 +357,37 @@ function ProductsPageContent() {
         if (active) setBrands(Array.isArray(d) ? (d as Brand[]) : []);
       })
       .catch(() => {});
+    void apiFetch('/settings')
+      .then(async r => (r.ok ? r.json() : {}))
+      .then((d: { topbarTabs?: import('../../../lib/settingsPayload').TopbarTabData[] }) => {
+        if (active) setStorefrontTabs(Array.isArray(d.topbarTabs) ? d.topbarTabs : []);
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    setStorefrontCats(cats.map(c => ({ _id: c._id, name: c.name, slug: (c as Category & { slug?: string }).slug || '', parent: c.parent })));
+  }, [cats]);
+
+  async function saveStorefrontTabs() {
+    setSavingStorefrontTabs(true);
+    try {
+      const res = await apiFetch('/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ topbarTabs: storefrontTabs }),
+      });
+      if (!res.ok) throw new Error('Could not save navigation tabs.');
+      void showAlert('Navigation tabs saved!', 'Saved');
+    } catch (err) {
+      void showAlert(err instanceof Error ? err.message : 'Could not save.', 'Save failed');
+    } finally {
+      setSavingStorefrontTabs(false);
+    }
+  }
 
   function autoSlug(name: string) {
     return name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
@@ -730,15 +761,6 @@ function ProductsPageContent() {
       </div>
 
       <div className="flex flex-wrap gap-3 mb-4 items-center">
-        <input
-          placeholder="Search products..."
-          value={q}
-          onChange={e => {
-            setQ(e.target.value);
-            changePage(1);
-          }}
-          className="border rounded-lg px-3 py-2 text-sm w-full max-w-xs"
-        />
         <select
           value={filterCat}
           onChange={e => {
@@ -756,6 +778,15 @@ function ProductsPageContent() {
               </option>
             ))}
         </select>
+        <input
+          placeholder="Search products..."
+          value={q}
+          onChange={e => {
+            setQ(e.target.value);
+            changePage(1);
+          }}
+          className="border rounded-lg px-3 py-2 text-sm w-full max-w-xs"
+        />
         {filterCat && (
           <button
             type="button"
@@ -1350,6 +1381,31 @@ function ProductsPageContent() {
             </div>
           </div>
         )}
+      </div>
+
+      {/* Storefront Navigation */}
+      <div className="mt-8 bg-white rounded-xl shadow overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 bg-gray-50">
+          <div>
+            <h2 className="font-bold text-gray-800">Storefront Navigation</h2>
+            <p className="text-xs text-gray-500 mt-0.5">Category shortcuts shown across the customer storefront. Each tab can include multiple categories.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void saveStorefrontTabs()}
+            disabled={savingStorefrontTabs}
+            className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50"
+          >
+            {savingStorefrontTabs ? 'Saving...' : 'Save Tabs'}
+          </button>
+        </div>
+        <div className="p-5">
+          <StorefrontTabsEditor
+            tabs={storefrontTabs}
+            categories={storefrontCats}
+            onChange={setStorefrontTabs}
+          />
+        </div>
       </div>
     </div>
   );
