@@ -33,12 +33,7 @@ export default function WebPushControl() {
         const registration = await navigator.serviceWorker.getRegistration('/');
         const subscription = await registration?.pushManager.getSubscription();
         if (subscription && Notification.permission === 'granted') {
-          const response = await apiFetch('/notifications/web-push-subscription', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(subscription),
-          });
-          if (!response.ok) throw new Error('Could not sync this device notification subscription.');
+          await enableWebPushForCurrentDevice();
         }
         if (!cancelled) setStatus(subscription && Notification.permission === 'granted' ? 'enabled' : 'disabled');
       } catch (checkError) {

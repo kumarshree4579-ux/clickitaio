@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { DeviceToken } from '../models/deviceToken';
+import { BroadcastNotification } from '../models/broadcastNotification';
 import { requireAuth, requireRole, optionalAuth, AuthedRequest } from '../middleware/auth';
 import { sse } from '../services/sse';
 import { WebPushSubscription } from '../models/webPushSubscription';
@@ -98,9 +99,40 @@ router.post('/push-token', optionalAuth, async (req: AuthedRequest, res: Respons
   }
 });
 
+// Recent broadcasts feed (reliable fallback when Vercel serverless cannot hold cross-instance SSE)
+router.get('/recent', async (req: Request, res: Response) => {
+  try {
+    const rawSince = typeof req.query.since === 'string' ? req.query.since : '';
+    const parsedSince = rawSince ? new Date(rawSince) : null;
+    const defaultWindowStart = new Date(Date.now() - 5 * 60 * 1000);
+    const cutoff = parsedSince && !Number.isNaN(parsedSince.getTime())
+      ? parsedSince
+      : defaultWindowStart;
+
+    const notifications = await BroadcastNotification.find({ createdAt: { $gt: cutoff } })
+      .sort({ createdAt: 1 })
+      .limit(5)
+      .select('title message tag createdAt')
+      .lean();
+
+    return res.json({
+      notifications: notifications.map(n => ({
+        title: n.title,
+        message: n.message,
+        tag: n.tag,
+        at: n.createdAt,
+      })),
+    });
+  } catch (err) {
+    console.error('Failed to fetch recent notifications:', err);
+    return res.status(500).json({ error: 'Failed to load recent notifications.' });
+  }
+});
+
 // Broadcast native push notification to all devices
 router.post('/broadcast', requireAuth, requireRole('super_admin', 'order_manager'), async (req: AuthedRequest, res: Response) => {
-  const { title, message } = req.body;
+  const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+  const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
   if (!title || !message) {
     return res.status(400).json({ error: 'Title and message are required' });
   }
@@ -108,10 +140,13 @@ router.post('/broadcast', requireAuth, requireRole('super_admin', 'order_manager
   try {
     const tag = `marketing-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-    // 1. Broadcast via SSE (for active web visitors)
+    // 1. Persist broadcast so active web visitors receive it reliably even on serverless deployments
+    await BroadcastNotification.create({ title: title.slice(0, 150), message: message.slice(0, 1000), tag });
+
+    // 2. Broadcast via SSE (for same-instance connected clients)
     sse.broadcastToAll('marketing', { title, message, tag, at: new Date() });
 
-    // 2. Broadcast via Expo Push API (for APK installations)
+    // 3. Broadcast via Expo Push API (for APK installations)
     const devices = await DeviceToken.find();
     const validTokens = devices
       .map(d => d.token)
@@ -132,12 +167,16 @@ router.post('/broadcast', requireAuth, requireRole('super_admin', 'order_manager
       webPushResult = await sendMarketingWebPush(title, message, tag);
     } catch (error) {
       console.error('Failed to send marketing web push:', error);
-      webPushResult.error = 'Background web push failed. Check the server Web Push configuration.';
+      const rawMessage = error instanceof Error ? error.message : '';
+      const safeDetail = rawMessage.includes('WEB_PUSH_') || rawMessage.toLowerCase().includes('vapid') || rawMessage.toLowerCase().includes('web-push')
+        ? rawMessage
+        : 'Check the server Web Push configuration.';
+      webPushResult.error = `Background web push failed. ${safeDetail}`;
     }
 
     return res.json({
       success: true,
-      message: `Broadcast sent to active web sessions, ${webPushResult.sent} web push subscriptions, and ${expoResult.sent} Expo push notifications (${expoResult.failed} failed).${webPushResult.error ? ` ${webPushResult.error}` : ''}`,
+      message: `Broadcast saved for active web sessions, ${webPushResult.sent} web push subscriptions (${webPushResult.failed} failed), and ${expoResult.sent} Expo push notifications (${expoResult.failed} failed).${webPushResult.error ? ` ${webPushResult.error}` : ''}`,
       webPush: webPushResult,
       expo: expoResult,
     });

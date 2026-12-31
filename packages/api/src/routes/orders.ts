@@ -19,6 +19,17 @@ import { DailyCounter } from '../models/dailyCounter';
 
 const router = Router();
 
+async function runWithTimeout(task: Promise<unknown>, label: string, timeoutMs = 3500): Promise<void> {
+  try {
+    await Promise.race([
+      task,
+      new Promise<void>(resolve => setTimeout(resolve, timeoutMs)),
+    ]);
+  } catch (err) {
+    console.error(`${label}:`, err);
+  }
+}
+
 class OrderEditError extends Error {
   constructor(readonly statusCode: number, message: string) {
     super(message);
@@ -192,7 +203,7 @@ router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, 
     if (paymentMethod === 'cod') {
       await Cart.findOneAndDelete({ user: req.user!.sub });
       sse.broadcastToAdmins('new_order', order);
-      void sendNewOrderPush(order).catch(err => console.error(`Push failed for ${order.orderNumber}:`, err));
+      await runWithTimeout(sendNewOrderPush(order), `Push failed for ${order.orderNumber}`);
 
       // Confirmation SMS + email
       const customer = await getCustomer(req.user!.sub);
@@ -263,7 +274,7 @@ router.post('/verify-payment', requireAuth, async (req: AuthedRequest, res: Resp
 
     await Cart.findOneAndDelete({ user: req.user!.sub });
     sse.broadcastToAdmins('new_order', order);
-    void sendNewOrderPush(order).catch(err => console.error(`Push failed for ${order.orderNumber}:`, err));
+    await runWithTimeout(sendNewOrderPush(order), `Push failed for ${order.orderNumber}`);
 
     for (const item of order.items) {
       const prod = await Product.findById(item.product);
@@ -686,11 +697,14 @@ router.put('/:id/status', requireAuth, requireRole('super_admin', 'order_manager
     const etaLabel = Number(etaMinutes) >= 60
       ? `${Math.round(Number(etaMinutes) / 60)} hr`
       : `${etaMinutes} min`;
-    void sendCustomerPush(customerId, {
-      title: '🛵 Out for Delivery!',
-      body: `Your order #${order.orderNumber} is on the way. ETA: ${etaLabel}.`,
-      data: { orderId: order._id.toString(), status: 'out_for_delivery' },
-    }).catch(() => {});
+    await runWithTimeout(
+      sendCustomerPush(customerId, {
+        title: '🛵 Out for Delivery!',
+        body: `Your order #${order.orderNumber} is on the way. ETA: ${etaLabel}.`,
+        data: { orderId: order._id.toString(), status: 'out_for_delivery' },
+      }),
+      `Customer push failed for ${order.orderNumber}`,
+    );
     if (customer?.mobile) {
       void sendOutForDeliverySms(customer.mobile, order.orderNumber, 'our delivery partner').catch(() => {});
     }

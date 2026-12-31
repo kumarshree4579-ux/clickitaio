@@ -7,7 +7,10 @@ const router = Router();
 
 const SettingsUpdateSchema = z.object({
   storeLocation: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).optional(),
-  backgroundImage: z.string().url().or(z.literal('')).optional(),
+  backgroundImage: z.string().trim().refine(
+    value => !value || /^https?:\/\//i.test(value) || value.startsWith('/'),
+    'Background image must be a valid URL or site path',
+  ).optional(),
   estimatedDeliveryMinutes: z.number().int().min(1).max(1440).optional(),
   deliveryMessage: z.string().trim().max(300).optional(),
   unserviceableMessage: z.string().trim().max(300).optional(),
@@ -25,7 +28,7 @@ const SettingsUpdateSchema = z.object({
   })).optional(),
   topbarTabs: z.array(z.object({
     label: z.string().trim().min(1).max(50),
-    categorySlug: z.string().optional(),
+    categorySlug: z.string().nullable().optional(),
     categorySlugs: z.array(z.string()).optional(),
     isActive: z.boolean(),
   })).optional(),
@@ -47,7 +50,7 @@ const SettingsUpdateSchema = z.object({
     ratePerKm: z.number().min(0),
     minFee: z.number().min(0),
     maxFee: z.number().min(0),
-    applyBelowOrderAmount: z.number().min(0),
+    applyBelowOrderAmount: z.number().min(0).optional(),
     flatFeeAboveOrderAmount: z.number().min(0).optional(),
     flatFee: z.number().min(0),
     freeAboveOrderAmount: z.number().min(0),
@@ -216,6 +219,11 @@ router.put('/', requireAuth, requireRole('super_admin'), async (req: Request, re
     const ddp = safe.distanceDeliveryPricing as Record<string, unknown>;
     if (ddp.applyBelowOrderAmount !== undefined && ddp.flatFeeAboveOrderAmount === undefined) {
       ddp.flatFeeAboveOrderAmount = ddp.applyBelowOrderAmount;
+    } else if (ddp.flatFeeAboveOrderAmount !== undefined && ddp.applyBelowOrderAmount === undefined) {
+      ddp.applyBelowOrderAmount = ddp.flatFeeAboveOrderAmount;
+    } else if (ddp.applyBelowOrderAmount === undefined && ddp.flatFeeAboveOrderAmount === undefined) {
+      ddp.applyBelowOrderAmount = 500;
+      ddp.flatFeeAboveOrderAmount = 500;
     }
   }
   let s = await StoreSettings.findOne();

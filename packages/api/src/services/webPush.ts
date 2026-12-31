@@ -69,27 +69,66 @@ export async function sendExpoPushMessages(messages: ExpoPushMessage[]): Promise
 }
 
 let webPushPromise: Promise<WebPushModule> | null = null;
+let vapidConfiguredForKey: string | null = null;
+
+function cleanEnvValue(value: string | undefined): string {
+  const trimmed = (value || '').trim();
+  if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+function normalizeVapidSubject(rawSubject: string, fallbackEmail: string): string {
+  const candidate = rawSubject || fallbackEmail || 'notifications@clickitltd.in';
+  if (/^(mailto:|https?:\/\/)/i.test(candidate)) return candidate;
+  if (candidate.includes('@')) return `mailto:${candidate}`;
+  return `https://${candidate}`;
+}
 
 async function loadWebPush(): Promise<WebPushModule> {
   if (!webPushPromise) {
+    // Keep static require.resolve so Vercel NFT bundles the `web-push` ESM package and deps.
+    try {
+      require.resolve('web-push');
+    } catch {
+      // Ignore pre-resolution failures; dynamic import/require below will report any load error.
+    }
+
     webPushPromise = (Function('specifier', 'return import(specifier)')('web-push') as Promise<unknown>)
+      .catch(() => require('web-push') as unknown)
       .then(module => {
         const loaded = module as WebPushModule & { default?: WebPushModule };
-        return loaded.default || loaded;
+        const resolved = loaded.default || loaded;
+        if (!resolved || typeof resolved.setVapidDetails !== 'function' || typeof resolved.sendNotification !== 'function') {
+          throw new Error('web-push module loaded without setVapidDetails/sendNotification');
+        }
+        return resolved;
       });
   }
   return webPushPromise;
 }
 
 export async function getWebPushPublicKey(): Promise<string> {
-  const publicKey = process.env.WEB_PUSH_VAPID_PUBLIC_KEY?.trim();
-  const privateKey = process.env.WEB_PUSH_VAPID_PRIVATE_KEY?.trim();
-  const subject = process.env.WEB_PUSH_SUBJECT?.trim();
-  if (!publicKey || !privateKey || !subject) {
-    throw new Error('WEB_PUSH_VAPID_PUBLIC_KEY, WEB_PUSH_VAPID_PRIVATE_KEY, and WEB_PUSH_SUBJECT must be configured.');
+  const publicKey = cleanEnvValue(process.env.WEB_PUSH_VAPID_PUBLIC_KEY);
+  const privateKey = cleanEnvValue(process.env.WEB_PUSH_VAPID_PRIVATE_KEY);
+  const missing: string[] = [];
+  if (!publicKey) missing.push('WEB_PUSH_VAPID_PUBLIC_KEY');
+  if (!privateKey) missing.push('WEB_PUSH_VAPID_PRIVATE_KEY');
+  if (missing.length) {
+    throw new Error(`Missing required environment variable(s): ${missing.join(', ')}`);
   }
+
+  const subject = normalizeVapidSubject(
+    cleanEnvValue(process.env.WEB_PUSH_SUBJECT),
+    cleanEnvValue(process.env.FROM_EMAIL),
+  );
   const webpush = await loadWebPush();
-  webpush.setVapidDetails(subject, publicKey, privateKey);
+  const cacheKey = `${subject}|${publicKey}|${privateKey}`;
+  if (vapidConfiguredForKey !== cacheKey) {
+    webpush.setVapidDetails(subject, publicKey, privateKey);
+    vapidConfiguredForKey = cacheKey;
+  }
   return publicKey;
 }
 
@@ -205,10 +244,10 @@ export async function sendCustomerPush(customerId: string, payload: { title: str
 }
 
 export async function sendMarketingWebPush(title: string, message: string, tag: string): Promise<{ sent: number; failed: number }> {
+  await getWebPushPublicKey();
   const subscriptions = await WebPushSubscription.find().select('_id endpoint keys').lean();
   if (!subscriptions.length) return { sent: 0, failed: 0 };
 
-  await getWebPushPublicKey();
   const webpush = await loadWebPush();
   let sent = 0;
   let failed = 0;

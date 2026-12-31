@@ -376,9 +376,15 @@ function SettingsPageContent() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      const data = (await response.json().catch(() => ({}))) as StoreSettingsData & { error?: string };
+      const data = (await response.json().catch(() => ({}))) as StoreSettingsData & {
+        error?: string;
+        details?: Array<{ field?: string; message?: string }>;
+      };
       if (!response.ok) {
-        throw new Error(typeof data.error === 'string' ? data.error : 'Could not save store settings.');
+        const detailText = Array.isArray(data.details) && data.details.length
+          ? ` (${data.details.map(d => (d.field ? `${d.field}: ${d.message || 'invalid'}` : d.message || 'invalid')).join(', ')})`
+          : '';
+        throw new Error(`${typeof data.error === 'string' ? data.error : 'Could not save store settings.'}${detailText}`);
       }
       setSettings(data);
       setSavedSnapshot(JSON.stringify(sanitizeSettingsForSave(data)));

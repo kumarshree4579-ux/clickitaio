@@ -64,76 +64,108 @@ export interface StoreSettingsData {
   distanceDeliveryPricing?: DistanceDeliveryPricingData;
 }
 
+function finiteOr(value: unknown, fallback: number): number {
+  const num = Number(value);
+  return Number.isFinite(num) ? num : fallback;
+}
+
+function normalizeHexColor(value: unknown, fallback: string): string {
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+  if (/^#[0-9a-f]{6}$/i.test(trimmed)) return trimmed;
+  if (/^#[0-9a-f]{3}$/i.test(trimmed)) {
+    const [, r, g, b] = trimmed;
+    return `#${r}${r}${g}${g}${b}${b}`;
+  }
+  return fallback;
+}
+
+function clampLatitude(value: unknown, fallback: number): number {
+  const num = finiteOr(value, fallback);
+  return Math.max(-90, Math.min(90, num));
+}
+
+function clampLongitude(value: unknown, fallback: number): number {
+  const num = finiteOr(value, fallback);
+  return Math.max(-180, Math.min(180, num));
+}
+
+const VALID_ALERT_SOUNDS = new Set(['beep', 'chime', 'bell', 'urgent', 'none']);
+
 export function sanitizeSettingsForSave(raw: StoreSettingsData): Omit<StoreSettingsData, '_id' | '__v' | 'createdAt' | 'updatedAt'> {
+  const sound = raw.orderAlertSound && VALID_ALERT_SOUNDS.has(raw.orderAlertSound) ? raw.orderAlertSound : 'beep';
   const payload: Omit<StoreSettingsData, '_id' | '__v' | 'createdAt' | 'updatedAt'> = {
     storeLocation: {
-      lat: Number(raw.storeLocation?.lat ?? 20.5937),
-      lng: Number(raw.storeLocation?.lng ?? 78.9629),
+      lat: clampLatitude(raw.storeLocation?.lat, 20.5937),
+      lng: clampLongitude(raw.storeLocation?.lng, 78.9629),
     },
-    backgroundImage: raw.backgroundImage || '',
-    estimatedDeliveryMinutes: Math.max(1, Math.min(1440, Math.round(Number(raw.estimatedDeliveryMinutes) || 45))),
-    deliveryMessage: (raw.deliveryMessage ?? '').trim(),
-    unserviceableMessage: (raw.unserviceableMessage ?? '').trim(),
+    backgroundImage: (raw.backgroundImage ?? '').trim(),
+    estimatedDeliveryMinutes: Math.max(1, Math.min(1440, Math.round(finiteOr(raw.estimatedDeliveryMinutes, 45)))),
+    deliveryMessage: (raw.deliveryMessage ?? '').trim().slice(0, 300),
+    unserviceableMessage: (raw.unserviceableMessage ?? '').trim().slice(0, 300),
     isDeliveryEnabled: Boolean(raw.isDeliveryEnabled),
     isOnlinePaymentEnabled: raw.isOnlinePaymentEnabled !== false,
     maintenanceMode: Boolean(raw.maintenanceMode),
-    maintenanceMessage: (raw.maintenanceMessage ?? '').trim(),
-    minOrderAmount: Math.max(0, Number(raw.minOrderAmount) || 0),
-    freeDeliveryAbove: Math.max(0, Number(raw.freeDeliveryAbove) || 0),
-    deliveryCharge: Math.max(0, Number(raw.deliveryCharge) || 0),
+    maintenanceMessage: (raw.maintenanceMessage ?? '').trim().slice(0, 500),
+    minOrderAmount: Math.max(0, finiteOr(raw.minOrderAmount, 0)),
+    freeDeliveryAbove: Math.max(0, finiteOr(raw.freeDeliveryAbove, 0)),
+    deliveryCharge: Math.max(0, finiteOr(raw.deliveryCharge, 0)),
     deliveryZones: (raw.deliveryZones || [])
-      .filter(z => Array.isArray(z.coordinates) && z.coordinates.length >= 3 && z.name?.trim())
+      .filter(z => Array.isArray(z.coordinates) && z.name?.trim())
       .map(z => ({
-        name: z.name.trim(),
-        coordinates: z.coordinates,
+        name: z.name.trim().slice(0, 100),
+        coordinates: z.coordinates
+          .filter(point => Array.isArray(point) && point.length >= 2 && Number.isFinite(Number(point[0])) && Number.isFinite(Number(point[1])))
+          .map((point): [number, number] => [clampLongitude(point[0], 0), clampLatitude(point[1], 0)]),
         isActive: Boolean(z.isActive),
-      })),
+      }))
+      .filter(z => z.coordinates.length >= 3),
     topbarTabs: (raw.topbarTabs || [])
       .filter(t => t.label?.trim())
       .map(t => ({
-        label: t.label.trim(),
-        ...(t.categorySlug ? { categorySlug: t.categorySlug } : {}),
-        categorySlugs: Array.isArray(t.categorySlugs) ? t.categorySlugs : [],
+        label: t.label.trim().slice(0, 50),
+        ...(typeof t.categorySlug === 'string' && t.categorySlug.trim() ? { categorySlug: t.categorySlug.trim() } : {}),
+        categorySlugs: Array.isArray(t.categorySlugs)
+          ? t.categorySlugs.filter((slug): slug is string => typeof slug === 'string' && slug.trim().length > 0)
+          : [],
         isActive: t.isActive !== false,
       })),
-    orderAlertSound: raw.orderAlertSound || 'beep',
-    orderAlertDuration: Math.max(3, Math.min(30, Math.round(Number(raw.orderAlertDuration) || 30))),
+    orderAlertSound: sound,
+    orderAlertDuration: Math.max(3, Math.min(30, Math.round(finiteOr(raw.orderAlertDuration, 30)))),
     savedThemes: (raw.savedThemes || [])
       .filter(t => t.name?.trim())
       .map(t => ({
-        name: t.name.trim(),
-        primaryColor: t.primaryColor,
-        secondaryColor: t.secondaryColor,
-        backgroundImage: t.backgroundImage || '',
+        name: t.name.trim().slice(0, 50),
+        primaryColor: normalizeHexColor(t.primaryColor, '#05b966'),
+        secondaryColor: normalizeHexColor(t.secondaryColor, '#0d8c51'),
+        backgroundImage: (t.backgroundImage || '').trim(),
       })),
   };
 
   if (raw.appTheme) {
     payload.appTheme = {
-      primaryColor: raw.appTheme.primaryColor || '#05b966',
-      secondaryColor: raw.appTheme.secondaryColor || '#0d8c51',
-      activeThemeName: raw.appTheme.activeThemeName?.trim() || 'default',
+      primaryColor: normalizeHexColor(raw.appTheme.primaryColor, '#05b966'),
+      secondaryColor: normalizeHexColor(raw.appTheme.secondaryColor, '#0d8c51'),
+      activeThemeName: raw.appTheme.activeThemeName?.trim().slice(0, 50) || 'default',
     };
   }
 
   if (raw.distanceDeliveryPricing) {
     const threshold = Math.max(
       0,
-      Number(
-        raw.distanceDeliveryPricing.applyBelowOrderAmount ??
-          raw.distanceDeliveryPricing.flatFeeAboveOrderAmount ??
-          500,
-      ) || 0,
+      finiteOr(
+        raw.distanceDeliveryPricing.applyBelowOrderAmount ?? raw.distanceDeliveryPricing.flatFeeAboveOrderAmount,
+        500,
+      ),
     );
     payload.distanceDeliveryPricing = {
       enabled: Boolean(raw.distanceDeliveryPricing.enabled),
-      ratePerKm: Math.max(0, Number(raw.distanceDeliveryPricing.ratePerKm) || 0),
-      minFee: Math.max(0, Number(raw.distanceDeliveryPricing.minFee) || 0),
-      maxFee: Math.max(0, Number(raw.distanceDeliveryPricing.maxFee) || 0),
+      ratePerKm: Math.max(0, finiteOr(raw.distanceDeliveryPricing.ratePerKm, 0)),
+      minFee: Math.max(0, finiteOr(raw.distanceDeliveryPricing.minFee, 0)),
+      maxFee: Math.max(0, finiteOr(raw.distanceDeliveryPricing.maxFee, 0)),
       applyBelowOrderAmount: threshold,
       flatFeeAboveOrderAmount: threshold,
-      flatFee: Math.max(0, Number(raw.distanceDeliveryPricing.flatFee) || 0),
-      freeAboveOrderAmount: Math.max(0, Number(raw.distanceDeliveryPricing.freeAboveOrderAmount) || 0),
+      flatFee: Math.max(0, finiteOr(raw.distanceDeliveryPricing.flatFee, 0)),
+      freeAboveOrderAmount: Math.max(0, finiteOr(raw.distanceDeliveryPricing.freeAboveOrderAmount, 0)),
     };
   }
 
