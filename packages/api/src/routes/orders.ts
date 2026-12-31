@@ -12,7 +12,7 @@ import { requireAuth, requireRole, AuthedRequest } from '../middleware/auth';
 import { sendOrderConfirmationEmail, sendOrderCompletedEmail } from '../utils/mailer';
 import { sendOrderConfirmedSms, sendOutForDeliverySms, sendOrderDeliveredSms } from '../utils/sms';
 import { validate, OrderEditSchema, OrderSchema } from '../utils/validation';
-import { StoreSettings } from '../models/storeSettings';
+import { StoreSettings, type IStoreSettings } from '../models/storeSettings';
 import { sse } from '../services/sse';
 import { sendNewOrderPush, sendCustomerPush } from '../services/webPush';
 import { DailyCounter } from '../models/dailyCounter';
@@ -42,6 +42,50 @@ async function genOrderNumber(): Promise<string> {
 
 function getRazorpay() {
   return new Razorpay({ key_id: process.env.RAZORPAY_KEY_ID || '', key_secret: process.env.RAZORPAY_KEY_SECRET || '' });
+}
+
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLng = ((lng2 - lng1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function calculateOrderShipping(
+  subtotal: number,
+  settings: IStoreSettings | null,
+  deliveryLocation?: { lat?: number; lng?: number },
+): number {
+  const ddp = settings?.distanceDeliveryPricing;
+  if (ddp?.enabled) {
+    if (subtotal >= ddp.freeAboveOrderAmount) return 0;
+    const flatThreshold = ddp.applyBelowOrderAmount ?? ddp.flatFeeAboveOrderAmount;
+    if (subtotal >= flatThreshold) return ddp.flatFee;
+    if (
+      settings?.storeLocation &&
+      deliveryLocation?.lat != null &&
+      deliveryLocation?.lng != null &&
+      Number.isFinite(Number(deliveryLocation.lat)) &&
+      Number.isFinite(Number(deliveryLocation.lng))
+    ) {
+      const km = haversineKm(
+        settings.storeLocation.lat,
+        settings.storeLocation.lng,
+        Number(deliveryLocation.lat),
+        Number(deliveryLocation.lng),
+      );
+      const rawFee = Math.round(km * ddp.ratePerKm);
+      return Math.min(Math.max(rawFee, ddp.minFee), ddp.maxFee);
+    }
+    return settings?.deliveryCharge ?? 49;
+  }
+
+  const freeAbove = settings?.freeDeliveryAbove ?? 500;
+  const charge = settings?.deliveryCharge ?? 49;
+  return subtotal >= freeAbove ? 0 : charge;
 }
 
 async function getCustomer(userId: any) {
@@ -86,7 +130,7 @@ router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, 
       subtotal += price * item.qty;
     }
 
-    const shippingCharge = subtotal >= 500 ? 0 : 49;
+    const shippingCharge = calculateOrderShipping(subtotal, settings, deliveryLocation);
     let discount = 0;
 
     if (couponCode) {
@@ -262,9 +306,11 @@ router.post('/verify-payment', requireAuth, async (req: AuthedRequest, res: Resp
 
 // ── GET / ──────────────────────────────────────────────────────────────────
 router.get('/', requireAuth, async (req: AuthedRequest, res: Response) => {
-  const { page = '1', limit = '10', status } = req.query as any;
-  const skip = (parseInt(page) - 1) * parseInt(limit);
-  const filter: any = {};
+  const { page = '1', limit = '10', status, q, from, to } = req.query as Record<string, string | undefined>;
+  const pageNum = Math.max(1, parseInt(page || '1', 10) || 1);
+  const limitNum = Math.min(200, Math.max(1, parseInt(limit || '10', 10) || 10));
+  const skip = (pageNum - 1) * limitNum;
+  const filter: Record<string, unknown> = {};
   if (!['super_admin', 'order_manager'].includes(req.user!.role)) {
     filter.customer = req.user!.sub;
     filter.$or = [
@@ -281,8 +327,45 @@ router.get('/', requireAuth, async (req: AuthedRequest, res: Response) => {
       filter.status = status;
     }
   }
+  if (from || to) {
+    const createdAt: Record<string, Date> = {};
+    if (from) {
+      const fromDate = new Date(from);
+      if (!Number.isNaN(fromDate.getTime())) createdAt.$gte = fromDate;
+    }
+    if (to) {
+      const toDate = new Date(to);
+      if (!Number.isNaN(toDate.getTime())) {
+        toDate.setHours(23, 59, 59, 999);
+        createdAt.$lte = toDate;
+      }
+    }
+    if (Object.keys(createdAt).length) filter.createdAt = createdAt;
+  }
+  if (q && q.trim()) {
+    const escaped = q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(escaped, 'i');
+    const matchingUsers = await User.find({
+      $or: [{ name: regex }, { email: regex }, { mobile: regex }],
+    })
+      .select('_id')
+      .lean();
+    const userIds = matchingUsers.map(u => u._id);
+    const searchOr: Record<string, unknown>[] = [
+      { orderNumber: regex },
+      { 'address.name': regex },
+      { 'address.phone': regex },
+    ];
+    if (userIds.length) searchOr.push({ customer: { $in: userIds } });
+    if (filter.$or) {
+      filter.$and = [{ $or: filter.$or }, { $or: searchOr }];
+      delete filter.$or;
+    } else {
+      filter.$or = searchOr;
+    }
+  }
   const [items, total] = await Promise.all([
-    Order.find(filter).sort({ createdAt: -1 }).skip(skip).limit(parseInt(limit)).populate('customer', 'name email mobile'),
+    Order.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limitNum).populate('customer', 'name email mobile'),
     Order.countDocuments(filter),
   ]);
   return res.json({ items, total });
@@ -318,6 +401,7 @@ router.put('/:id', requireAuth, requireRole('super_admin', 'order_manager'), val
     session = await Order.startSession();
     const editInput = OrderEditSchema.parse(req.body);
     const transactionResult: { order: IOrder | null } = { order: null };
+    const settings = await StoreSettings.findOne();
     await session.withTransaction(async () => {
       const order = await Order.findById(req.params.id).session(session);
       if (!order) throw new OrderEditError(404, 'Order not found.');
@@ -325,26 +409,28 @@ router.put('/:id', requireAuth, requireRole('super_admin', 'order_manager'), val
         throw new OrderEditError(409, 'This order can no longer be edited.');
       }
 
-      const oldItemsByProduct = new Map<string, typeof order.items[number]>();
+      const itemKey = (productId: string, variantSku?: string) => `${productId}::${variantSku || ''}`;
+
+      const oldItemsByKey = new Map<string, typeof order.items[number]>();
       const oldQuantities = new Map<string, number>();
       for (const item of order.items) {
-        const productId = String(item.product);
-        if (!oldItemsByProduct.has(productId)) oldItemsByProduct.set(productId, item);
-        oldQuantities.set(productId, (oldQuantities.get(productId) || 0) + item.qty);
+        const key = itemKey(String(item.product), item.variantSku);
+        if (!oldItemsByKey.has(key)) oldItemsByKey.set(key, item);
+        oldQuantities.set(key, (oldQuantities.get(key) || 0) + item.qty);
       }
 
-      const newItemsByProduct = new Map<string, { productId: string; qty: number }>(
-        editInput.items.map(item => [item.productId, item]),
+      const newItemsByKey = new Map<string, { productId: string; variantSku?: string; qty: number }>(
+        editInput.items.map(item => [itemKey(item.productId, item.variantSku), item]),
       );
       const itemsChanged = JSON.stringify([...oldQuantities.entries()].sort())
-        !== JSON.stringify([...newItemsByProduct.entries()].map(([id, item]) => [id, item.qty]).sort());
+        !== JSON.stringify([...newItemsByKey.entries()].map(([k, item]) => [k, item.qty]).sort());
       if (itemsChanged && !['pending', 'received', 'confirmed', 'accepted', 'processing'].includes(order.status)) {
         throw new OrderEditError(409, 'Order items can only be changed before packing begins.');
       }
 
       const newProductIds = editInput.items
-        .map(item => item.productId)
-        .filter((productId: string) => !oldItemsByProduct.has(productId));
+        .filter(item => !oldItemsByKey.has(itemKey(item.productId, item.variantSku)))
+        .map(item => item.productId);
       const newProducts = await Product.find({ _id: { $in: newProductIds }, status: 'active' }).session(session);
       const newProductsById = new Map(newProducts.map(product => [String(product._id), product]));
       if (newProductsById.size !== new Set(newProductIds).size) {
@@ -352,16 +438,41 @@ router.put('/:id', requireAuth, requireRole('super_admin', 'order_manager'), val
       }
 
       const updatedItems = editInput.items.map(item => {
-        const previousItem = oldItemsByProduct.get(item.productId);
+        const key = itemKey(item.productId, item.variantSku);
+        const previousItem = oldItemsByKey.get(key);
         if (previousItem) {
-          return { product: new Types.ObjectId(item.productId), name: previousItem.name, sku: previousItem.sku, image: previousItem.image, price: previousItem.price, mrp: previousItem.mrp, qty: item.qty };
+          return {
+            product: new Types.ObjectId(item.productId),
+            name: previousItem.name,
+            sku: previousItem.sku,
+            ...(previousItem.variantSku ? { variantSku: previousItem.variantSku } : {}),
+            image: previousItem.image,
+            price: previousItem.price,
+            mrp: previousItem.mrp,
+            qty: item.qty,
+          };
         }
         const product = newProductsById.get(item.productId)!;
-        return { product: product._id, name: product.name, sku: product.sku, image: product.images?.[0]?.url, price: product.sellingPrice, mrp: product.mrp, qty: item.qty };
+        const variant = item.variantSku
+          ? product.variants.find(candidate => candidate.sku === item.variantSku)
+          : undefined;
+        if (item.variantSku && !variant) {
+          throw new OrderEditError(400, `The selected option for ${product.name} is unavailable.`);
+        }
+        return {
+          product: product._id,
+          name: variant?.label ? `${product.name} (${variant.label})` : product.name,
+          sku: variant?.sku || product.sku,
+          ...(variant ? { variantSku: variant.sku } : {}),
+          image: variant?.image || product.images?.[0]?.url,
+          price: variant ? variant.sellingPrice || variant.price : product.sellingPrice,
+          mrp: variant?.mrp || product.mrp,
+          qty: item.qty,
+        };
       });
 
       const subtotal = itemsChanged ? Math.round(updatedItems.reduce((sum, item) => sum + item.price * item.qty, 0) * 100) / 100 : order.subtotal;
-      const shippingCharge = itemsChanged ? (subtotal >= 500 ? 0 : 49) : order.shippingCharge;
+      const shippingCharge = itemsChanged ? calculateOrderShipping(subtotal, settings, order.deliveryLocation) : order.shippingCharge;
       let discount = order.discount;
       if (itemsChanged) {
         const coupon = order.couponCode ? await Coupon.findOne({ code: order.couponCode }).session(session) : null;
@@ -391,8 +502,8 @@ router.put('/:id', requireAuth, requireRole('super_admin', 'order_manager'), val
       const oldNotes = order.notes || '';
       const notes = editInput.notes?.trim() || undefined;
       const changes: { field: string; oldValue: unknown; newValue: unknown }[] = [];
-      const oldItems = order.items.map(item => ({ productId: String(item.product), name: item.name, sku: item.sku, price: item.price, mrp: item.mrp, qty: item.qty }));
-      const newItems = updatedItems.map(item => ({ productId: String(item.product), name: item.name, sku: item.sku, price: item.price, mrp: item.mrp, qty: item.qty }));
+      const oldItems = order.items.map(item => ({ productId: String(item.product), variantSku: item.variantSku, name: item.name, sku: item.sku, price: item.price, mrp: item.mrp, qty: item.qty }));
+      const newItems = updatedItems.map(item => ({ productId: String(item.product), variantSku: item.variantSku, name: item.name, sku: item.sku, price: item.price, mrp: item.mrp, qty: item.qty }));
       if (JSON.stringify(oldItems) !== JSON.stringify(newItems)) changes.push({ field: 'items', oldValue: oldItems, newValue: newItems });
       if (addressChanged) changes.push({ field: 'address', oldValue: oldAddress, newValue: address });
       if (oldNotes !== (notes || '')) changes.push({ field: 'notes', oldValue: oldNotes, newValue: notes || '' });
@@ -402,18 +513,41 @@ router.put('/:id', requireAuth, requireRole('super_admin', 'order_manager'), val
       if (!changes.length) throw new OrderEditError(400, 'No order changes to save.');
 
       if (order.paymentStatus === 'paid' || order.paymentMethod === 'cod') {
-        const allProductIds = new Set([...oldQuantities.keys(), ...newItemsByProduct.keys()]);
+        const allKeys = new Set([...oldQuantities.keys(), ...newItemsByKey.keys()]);
         const stockMovements = [];
-        for (const productId of allProductIds) {
-          const delta = (oldQuantities.get(productId) || 0) - (newItemsByProduct.get(productId)?.qty || 0);
+        for (const key of allKeys) {
+          const delta = (oldQuantities.get(key) || 0) - (newItemsByKey.get(key)?.qty || 0);
           if (!delta) continue;
-          const product = await Product.findOneAndUpdate(
-            { _id: productId, ...(delta < 0 ? { stock: { $gte: -delta } } : {}) },
-            { $inc: { stock: delta } },
-            { new: true, session },
-          );
-          if (!product) throw new OrderEditError(409, `Insufficient stock to update ${updatedItems.find(item => String(item.product) === productId)?.name || 'an order item'}.`);
-          stockMovements.push({ product: product._id, type: 'adjustment' as const, qty: delta, before: product.stock - delta, after: product.stock, reference: order.orderNumber, note: 'Order items edited', createdBy: req.user!.sub });
+          const [productId, variantSku] = key.split('::');
+          const product = variantSku
+            ? await Product.findOneAndUpdate(
+              { _id: productId, variants: { $elemMatch: { sku: variantSku, ...(delta < 0 ? { stock: { $gte: -delta } } : {}) } } },
+              { $inc: { 'variants.$.stock': delta } },
+              { new: true, session },
+            )
+            : await Product.findOneAndUpdate(
+              { _id: productId, ...(delta < 0 ? { stock: { $gte: -delta } } : {}) },
+              { $inc: { stock: delta } },
+              { new: true, session },
+            );
+          if (!product) {
+            const label = updatedItems.find(item => itemKey(String(item.product), item.variantSku) === key)?.name || 'an order item';
+            throw new OrderEditError(409, `Insufficient stock to update ${label}.`);
+          }
+          const updatedVariant = variantSku
+            ? product.variants.find(candidate => candidate.sku === variantSku)
+            : undefined;
+          const after = updatedVariant ? updatedVariant.stock : product.stock;
+          stockMovements.push({
+            product: product._id,
+            type: 'adjustment' as const,
+            qty: delta,
+            before: after - delta,
+            after,
+            reference: order.orderNumber,
+            note: variantSku ? `Order items edited (${variantSku})` : 'Order items edited',
+            createdBy: req.user!.sub,
+          });
         }
         if (stockMovements.length) await StockMovement.create(stockMovements, { session });
       }
@@ -481,6 +615,9 @@ router.put('/:id/status', requireAuth, requireRole('super_admin', 'order_manager
     return res.status(400).json({ error: 'ETA (minutes) is required when marking out for delivery.' });
   }
 
+  const existingOrder = await Order.findById(req.params.id);
+  if (!existingOrder) return res.status(404).json({ error: 'Not found' });
+
   const estimatedDeliveryAt = status === 'out_for_delivery'
     ? new Date(Date.now() + Number(etaMinutes) * 60 * 1000)
     : undefined;
@@ -500,14 +637,52 @@ router.put('/:id/status', requireAuth, requireRole('super_admin', 'order_manager
     .populate('editHistory.editedBy', 'name email');
   if (!order) return res.status(404).json({ error: 'Not found' });
 
+  const restockingTarget = ['cancelled', 'returned'].includes(status);
+  const wasAlreadyRestocked = ['cancelled', 'returned', 'refunded', 'abandoned'].includes(existingOrder.status);
+  if (
+    restockingTarget &&
+    !wasAlreadyRestocked &&
+    (existingOrder.paymentMethod === 'cod' || existingOrder.paymentStatus === 'paid')
+  ) {
+    for (const item of existingOrder.items) {
+      const updated = item.variantSku
+        ? await Product.findOneAndUpdate(
+          { _id: item.product, variants: { $elemMatch: { sku: item.variantSku } } },
+          { $inc: { 'variants.$.stock': item.qty } },
+          { new: true },
+        )
+        : await Product.findByIdAndUpdate(
+          item.product,
+          { $inc: { stock: item.qty } },
+          { new: true },
+        );
+      if (updated) {
+        const updatedVariant = item.variantSku
+          ? updated.variants.find(candidate => candidate.sku === item.variantSku)
+          : undefined;
+        const after = updatedVariant ? updatedVariant.stock : updated.stock;
+        await StockMovement.create({
+          product: item.product,
+          type: 'return',
+          qty: item.qty,
+          before: after - item.qty,
+          after,
+          reference: existingOrder.orderNumber,
+          note: `Order marked as ${status}`,
+          createdBy: req.user!.sub,
+        });
+      }
+    }
+  }
+
   const customer = order.customer as any;
-  const customerId = customer?._id?.toString() || order.customer.toString();
+  const customerId = customer?._id?.toString() || order.customer?.toString() || '';
 
   // Broadcast SSE to customer
-  sse.broadcastToCustomer(customerId, 'order_status_update', order);
+  if (customerId) sse.broadcastToCustomer(customerId, 'order_status_update', order);
 
   // out_for_delivery — push notification to customer with ETA
-  if (status === 'out_for_delivery') {
+  if (status === 'out_for_delivery' && customerId) {
     const etaLabel = Number(etaMinutes) >= 60
       ? `${Math.round(Number(etaMinutes) / 60)} hr`
       : `${etaMinutes} min`;
@@ -521,8 +696,11 @@ router.put('/:id/status', requireAuth, requireRole('super_admin', 'order_manager
     }
   }
 
-  // completed — send SMS + full bill email
-  if (status === 'completed') {
+  // completed / delivered — send SMS + full bill email once
+  const alreadyCompleted = existingOrder.statusHistory.some(
+    entry => entry.status === 'completed' || entry.status === 'delivered',
+  );
+  if (['completed', 'delivered'].includes(status) && !alreadyCompleted) {
     if (customer?.mobile) void sendOrderDeliveredSms(customer.mobile, order.orderNumber).catch(() => {});
     if (customer?.email) void sendOrderCompletedEmail(customer.email, order).catch(() => {});
   }

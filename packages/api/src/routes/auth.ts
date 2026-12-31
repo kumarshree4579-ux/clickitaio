@@ -95,12 +95,15 @@ router.post('/verify-otp', otpLimiter, validate(OtpVerifySchema), async (req: Re
 
 // POST /auth/login
 router.post('/login', loginLimiter, validate(LoginSchema), async (req: Request, res: Response) => {
-  const { email, password } = req.body;
+  const { email, password, adminOnly } = req.body;
   const normalizedEmail = email.toLowerCase().trim();
   const user = await User.findOne({ email: normalizedEmail, isActive: true });
   if (!user || !user.passwordHash) return res.status(401).json({ error: 'The email or password is incorrect.' });
   const valid = await bcrypt.compare(String(password), user.passwordHash);
   if (!valid) return res.status(401).json({ error: 'The email or password is incorrect.' });
+  if (adminOnly && !['super_admin', 'order_manager', 'inventory_staff'].includes(user.role)) {
+    return res.status(403).json({ error: 'This account does not have permission to access the admin panel.' });
+  }
   const accessToken = signAccessToken({ sub: user._id.toString(), email: user.email, role: user.role });
   const refreshToken = signRefreshToken({ sub: user._id.toString() });
 
@@ -199,14 +202,23 @@ router.delete('/sessions/:id', requireAuth, async (req: AuthedRequest, res: Resp
   return res.json({ success: true });
 });
 
-// GET /auth/customers — admin only
-router.get('/customers', requireAuth, requireRole('super_admin'), async (req: AuthedRequest, res: Response) => {
-  const { page = '1', limit = '20', q } = req.query as any;
-  const skip = (parseInt(page) - 1) * parseInt(limit);
-  const filter: any = { role: 'customer' };
-  if (q) filter.$or = [{ email: { $regex: q, $options: 'i' } }, { name: { $regex: q, $options: 'i' } }];
+// GET /auth/customers — admin or order manager
+router.get('/customers', requireAuth, requireRole('super_admin', 'order_manager'), async (req: AuthedRequest, res: Response) => {
+  const page = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1);
+  const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit || '20'), 10) || 20));
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const skip = (page - 1) * limit;
+  const filter: Record<string, unknown> = { role: 'customer' };
+  if (q) {
+    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    filter.$or = [
+      { email: { $regex: escaped, $options: 'i' } },
+      { name: { $regex: escaped, $options: 'i' } },
+      { mobile: { $regex: escaped, $options: 'i' } },
+    ];
+  }
   const [items, total] = await Promise.all([
-    User.find(filter).select('name email isActive createdAt').sort({ createdAt: -1 }).skip(skip).limit(parseInt(limit)),
+    User.find(filter).select('name email mobile isActive createdAt').sort({ createdAt: -1 }).skip(skip).limit(limit),
     User.countDocuments(filter),
   ]);
   return res.json({ items, total });

@@ -1,13 +1,23 @@
 'use client';
-import { useState, useEffect, useRef, useCallback, Suspense } from 'react';
+import { useState, useEffect, useRef, useCallback, useSyncExternalStore, Suspense } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import Link from 'next/link';
+import Image from 'next/image';
+import { showAlert } from '@ecom/shared/dialog';
 import Sidebar from '../../components/Sidebar';
 import PageLoader from '../../components/PageLoader';
 import ImageGuidePanel from '../../components/ImageGuide';
 import WebPushEnrollmentOnLoad from './WebPushEnrollmentOnLoad';
 import { apiFetch } from '../../lib/apiFetch';
 import API from '../../lib/api';
-
-const token = () => typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+import {
+  canAccessDashboardPath,
+  clearAdminSession,
+  getRoleLabel,
+  getStoredAdminUser,
+  isAdminRole,
+  type AdminUser,
+} from '../../lib/auth';
 
 interface IncomingOrder {
   _id: string;
@@ -23,22 +33,53 @@ interface IncomingOrder {
 
 type SoundType = 'beep' | 'chime' | 'bell' | 'urgent' | 'none';
 const RINGTONE_ENABLED_KEY = 'admin-ringtone-enabled';
+const RINGTONE_EVENT = 'admin:ringtone-pref-changed';
+
+type WindowWithWebkitAudio = Window & {
+  webkitAudioContext?: typeof AudioContext;
+};
+
+function subscribeRingtonePref(callback: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  window.addEventListener('storage', callback);
+  window.addEventListener(RINGTONE_EVENT, callback);
+  return () => {
+    window.removeEventListener('storage', callback);
+    window.removeEventListener(RINGTONE_EVENT, callback);
+  };
+}
+
+function getRingtonePrefSnapshot(): boolean {
+  if (typeof window === 'undefined') return false;
+  return localStorage.getItem(RINGTONE_ENABLED_KEY) === 'true';
+}
+
+function clampDuration(raw: unknown): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 3) return 30;
+  return Math.min(30, Math.round(n));
+}
 
 async function playNotificationSound(
   ctxRef: React.MutableRefObject<AudioContext | null>,
   gainRef: React.MutableRefObject<GainNode | null>,
   soundType: SoundType = 'beep',
-  duration: number = 10,
+  duration = 10,
 ): Promise<boolean> {
   if (soundType === 'none') return false;
   try {
-    const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
-    if (!AudioContext) return false;
-    if (!ctxRef.current || ctxRef.current.state === 'closed') ctxRef.current = new AudioContext();
+    const AudioContextCtor =
+      window.AudioContext || (window as WindowWithWebkitAudio).webkitAudioContext;
+    if (!AudioContextCtor) return false;
+    if (!ctxRef.current || ctxRef.current.state === 'closed') {
+      ctxRef.current = new AudioContextCtor();
+    }
     const ctx = ctxRef.current;
     await ctx.resume();
     if (gainRef.current) {
-      try { gainRef.current.disconnect(); } catch {}
+      try {
+        gainRef.current.disconnect();
+      } catch {}
     }
     const gainNode = ctx.createGain();
     gainRef.current = gainNode;
@@ -49,7 +90,6 @@ async function playNotificationSound(
     gainNode.gain.setValueAtTime(0, ctx.currentTime);
 
     if (soundType === 'beep') {
-      // 3 beeps repeating pattern
       while (time < endTime) {
         for (let i = 0; i < 3 && time < endTime; i++) {
           const osc = ctx.createOscillator();
@@ -65,12 +105,11 @@ async function playNotificationSound(
         time += 0.8;
       }
     } else if (soundType === 'chime') {
-      // Gentle chime — two-tone ascending pattern
       while (time < endTime) {
         const osc1 = ctx.createOscillator();
         osc1.connect(gainNode);
         osc1.type = 'sine';
-        osc1.frequency.setValueAtTime(523, time); // C5
+        osc1.frequency.setValueAtTime(523, time);
         gainNode.gain.setValueAtTime(0.3, time);
         gainNode.gain.exponentialRampToValueAtTime(0.01, time + 0.3);
         osc1.start(time);
@@ -79,7 +118,7 @@ async function playNotificationSound(
         const osc2 = ctx.createOscillator();
         osc2.connect(gainNode);
         osc2.type = 'sine';
-        osc2.frequency.setValueAtTime(659, time + 0.2); // E5
+        osc2.frequency.setValueAtTime(659, time + 0.2);
         gainNode.gain.setValueAtTime(0.3, time + 0.2);
         gainNode.gain.exponentialRampToValueAtTime(0.01, time + 0.5);
         osc2.start(time + 0.2);
@@ -87,7 +126,6 @@ async function playNotificationSound(
         time += 1.5;
       }
     } else if (soundType === 'bell') {
-      // Bell ring — high frequency with decay
       while (time < endTime) {
         const osc = ctx.createOscillator();
         osc.connect(gainNode);
@@ -101,7 +139,6 @@ async function playNotificationSound(
         time += 1.2;
       }
     } else if (soundType === 'urgent') {
-      // Urgent alarm — fast alternating high-low
       while (time < endTime) {
         for (let i = 0; i < 6 && time < endTime; i++) {
           const osc = ctx.createOscillator();
@@ -120,7 +157,9 @@ async function playNotificationSound(
 
     setTimeout(() => {
       if (gainRef.current === gainNode) {
-        try { gainNode.disconnect(); } catch {}
+        try {
+          gainNode.disconnect();
+        } catch {}
         gainRef.current = null;
       }
     }, (duration + 1) * 1000);
@@ -131,7 +170,10 @@ async function playNotificationSound(
   }
 }
 
-function stopSound(ctxRef: React.MutableRefObject<AudioContext | null>, gainRef: React.MutableRefObject<GainNode | null>) {
+function stopSound(
+  ctxRef: React.MutableRefObject<AudioContext | null>,
+  gainRef: React.MutableRefObject<GainNode | null>,
+) {
   if (gainRef.current) {
     try {
       const currentTime = ctxRef.current?.currentTime || 0;
@@ -144,12 +186,24 @@ function stopSound(ctxRef: React.MutableRefObject<AudioContext | null>, gainRef:
 }
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [currentUser, setCurrentUser] = useState<AdminUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
   const [pendingOrders, setPendingOrders] = useState<IncomingOrder[]>([]);
-  const [countdown, setCountdown] = useState(30);
+  const [countdownByOrder, setCountdownByOrder] = useState<Record<string, number>>({});
   const [accepting, setAccepting] = useState(false);
-  const [alertSettings, setAlertSettings] = useState<{ sound: SoundType; duration: number }>({ sound: 'beep', duration: 30 });
-  const [ringtoneEnabled, setRingtoneEnabled] = useState(false);
+  const [alertSettings, setAlertSettings] = useState<{ sound: SoundType; duration: number }>({
+    sound: 'beep',
+    duration: 30,
+  });
+  const [tokenVersion, setTokenVersion] = useState(0);
+  const ringtoneEnabled = useSyncExternalStore(
+    subscribeRingtonePref,
+    getRingtonePrefSnapshot,
+    () => false,
+  );
   const [ringtoneError, setRingtoneError] = useState('');
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -159,10 +213,72 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const alertedOrderIdsRef = useRef(new Set<string>());
 
   const currentOrder = pendingOrders[0] || null;
+  const countdown = currentOrder
+    ? (countdownByOrder[currentOrder._id] ?? alertSettings.duration)
+    : alertSettings.duration;
 
   useEffect(() => {
     alertSettingsRef.current = alertSettings;
   }, [alertSettings]);
+
+  // Validate session & role on mount
+  useEffect(() => {
+    let active = true;
+    const stored = getStoredAdminUser();
+    if (stored) {
+      Promise.resolve().then(() => {
+        if (active) setCurrentUser(stored);
+      });
+    }
+
+    async function verifySession() {
+      const token = localStorage.getItem('token');
+      const refreshToken = localStorage.getItem('refreshToken');
+      if (!token && !refreshToken) {
+        clearAdminSession();
+        if (active) {
+          setAuthChecked(true);
+          router.replace('/login');
+        }
+        return;
+      }
+
+      try {
+        const res = await apiFetch('/auth/me');
+        if (!res.ok) {
+          clearAdminSession();
+          if (active) {
+            setCurrentUser(null);
+            setAuthChecked(true);
+            router.replace('/login');
+          }
+          return;
+        }
+        const user = (await res.json()) as AdminUser;
+        if (!isAdminRole(user.role)) {
+          clearAdminSession();
+          if (active) {
+            setCurrentUser(null);
+            setAuthChecked(true);
+            router.replace('/login');
+          }
+          return;
+        }
+        localStorage.setItem('user', JSON.stringify(user));
+        if (active) {
+          setCurrentUser(user);
+          setAuthChecked(true);
+        }
+      } catch {
+        if (active) setAuthChecked(true);
+      }
+    }
+
+    void verifySession();
+    return () => {
+      active = false;
+    };
+  }, [router]);
 
   const queueOrder = useCallback((order: IncomingOrder, playAlert = true) => {
     if (!order?._id) return;
@@ -174,7 +290,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     if (playAlert && !alertedOrderIdsRef.current.has(order._id)) {
       alertedOrderIdsRef.current.add(order._id);
-      void playNotificationSound(audioCtxRef, soundGainRef, alertSettingsRef.current.sound, alertSettingsRef.current.duration);
+      void playNotificationSound(
+        audioCtxRef,
+        soundGainRef,
+        alertSettingsRef.current.sound,
+        alertSettingsRef.current.duration,
+      );
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
         navigator.vibrate([600, 250, 600, 250, 600]);
       }
@@ -182,15 +303,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, []);
 
   useEffect(() => {
-    setRingtoneEnabled(localStorage.getItem(RINGTONE_ENABLED_KEY) === 'true');
-  }, []);
-
-  useEffect(() => () => {
-    stopSound(audioCtxRef, soundGainRef);
-    if (audioCtxRef.current) {
-      void audioCtxRef.current.close();
-      audioCtxRef.current = null;
-    }
+    return () => {
+      stopSound(audioCtxRef, soundGainRef);
+      if (audioCtxRef.current) {
+        void audioCtxRef.current.close();
+        audioCtxRef.current = null;
+      }
+    };
   }, []);
 
   async function enableRingtone() {
@@ -202,73 +321,142 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const enabled = await playNotificationSound(audioCtxRef, soundGainRef, sound, 2);
     if (enabled) {
       localStorage.setItem(RINGTONE_ENABLED_KEY, 'true');
-      setRingtoneEnabled(true);
+      window.dispatchEvent(new Event(RINGTONE_EVENT));
       setRingtoneError('');
     } else {
       setRingtoneError('Allow audio playback in your browser to hear new-order alerts.');
     }
   }
 
-  // Fetch alert settings
+  // Fetch alert settings and refresh when updated in Settings
   useEffect(() => {
-    fetch(`${API}/settings/public`)
-      .then(r => r.json())
-      .then(data => {
-        if (data?.orderAlertSound) setAlertSettings(prev => ({ ...prev, sound: data.orderAlertSound }));
-        if (data?.orderAlertDuration) setAlertSettings(prev => ({ ...prev, duration: data.orderAlertDuration }));
-      })
-      .catch(() => {});
+    const loadAlertSettings = () => {
+      fetch(`${API}/settings/public`)
+        .then(r => (r.ok ? r.json() : null))
+        .then(data => {
+          if (!data) return;
+          setAlertSettings(prev => ({
+            sound: (['beep', 'chime', 'bell', 'urgent', 'none'] as SoundType[]).includes(data.orderAlertSound)
+              ? data.orderAlertSound
+              : prev.sound,
+            duration: clampDuration(data.orderAlertDuration ?? prev.duration),
+          }));
+        })
+        .catch(() => {});
+    };
+
+    loadAlertSettings();
+    window.addEventListener('admin:settings_updated', loadAlertSettings);
+    return () => window.removeEventListener('admin:settings_updated', loadAlertSettings);
   }, []);
 
+  const canHandleOrders = currentUser?.role === 'super_admin' || currentUser?.role === 'order_manager';
+
+  // Re-trigger SSE connection when token refreshes
+  useEffect(() => {
+    const handleRefresh = () => setTokenVersion(v => v + 1);
+    window.addEventListener('admin:token_refreshed', handleRefresh);
+    return () => window.removeEventListener('admin:token_refreshed', handleRefresh);
+  }, []);
+
+  // Register Expo push token when running inside Clickit Admin APK shell
+  useEffect(() => {
+    if (!canHandleOrders) return;
+
+    type WindowWithExpoBridge = Window & { __clickitAdminExpoPushToken?: string };
+    const registerExpoToken = (expoToken: unknown) => {
+      if (typeof expoToken !== 'string' || !expoToken.startsWith('ExponentPushToken[')) return;
+      void apiFetch('/notifications/push-token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: expoToken, platform: 'apk' }),
+      }).catch(error => {
+        console.error('Could not register Admin APK push token:', error);
+      });
+    };
+
+    const existingToken = (window as WindowWithExpoBridge).__clickitAdminExpoPushToken;
+    if (existingToken) registerExpoToken(existingToken);
+
+    const handleExpoToken = (event: Event) => {
+      const detail = (event as CustomEvent<{ token?: string }>).detail;
+      registerExpoToken(detail?.token);
+    };
+    window.addEventListener('clickit:expo-push-token', handleExpoToken);
+    return () => window.removeEventListener('clickit:expo-push-token', handleExpoToken);
+  }, [canHandleOrders, tokenVersion]);
 
   const acceptOrder = useCallback(async (orderId: string) => {
     setAccepting(true);
     stopSound(audioCtxRef, soundGainRef);
     try {
-      await apiFetch(`/orders/${orderId}/status`, {
+      const response = await apiFetch(`/orders/${orderId}/status`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: 'accepted', note: 'Your order has been accepted by the store.' }),
       });
-    } catch {}
-    // Remove from queue
-    setPendingOrders(prev => prev.filter(o => o._id !== orderId));
-    setAccepting(false);
-    setCountdown(alertSettingsRef.current.duration);
-    // Refresh dashboard data
-    window.dispatchEvent(new CustomEvent('admin:order_status_update', { detail: { _id: orderId, status: 'accepted' } }));
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error || `Could not accept order (HTTP ${response.status}).`);
+      }
+      setPendingOrders(prev => prev.filter(o => o._id !== orderId));
+      window.dispatchEvent(
+        new CustomEvent('admin:order_status_update', { detail: { _id: orderId, status: 'accepted' } }),
+      );
+    } catch (error) {
+      queuedOrderIdsRef.current.delete(orderId);
+      alertedOrderIdsRef.current.delete(orderId);
+      void showAlert(
+        error instanceof Error ? error.message : 'Could not accept order. Please accept it manually.',
+        'Order accept failed',
+      );
+    } finally {
+      setAccepting(false);
+    }
   }, []);
 
   // Countdown timer for current order
   useEffect(() => {
     if (!currentOrder) {
-      if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
       return;
     }
 
-    setCountdown(alertSettings.duration);
+    const orderId = currentOrder._id;
+    const duration = alertSettings.duration;
     timerRef.current = setInterval(() => {
-      setCountdown(prev => {
-        if (prev <= 1) {
-          // Auto-accept
-          acceptOrder(currentOrder._id);
-          return alertSettingsRef.current.duration;
+      setCountdownByOrder(prev => {
+        const currentCount = prev[orderId] ?? duration;
+        if (currentCount <= 1) {
+          if (timerRef.current) {
+            clearInterval(timerRef.current);
+            timerRef.current = null;
+          }
+          void acceptOrder(orderId);
+          return { ...prev, [orderId]: duration };
         }
-        return prev - 1;
+        return { ...prev, [orderId]: currentCount - 1 };
       });
     }, 1000);
 
     return () => {
-      if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
     };
-  }, [currentOrder?._id, alertSettings.duration, acceptOrder]);
+  }, [currentOrder, alertSettings.duration, acceptOrder]);
 
-  // SSE connection
+  // SSE connection + pending orders polling (only for order-handling roles)
   useEffect(() => {
-    const t = token();
+    if (!canHandleOrders) return;
+    const t = localStorage.getItem('token');
     if (!t) return;
 
-    const es = new EventSource(`${API}/stream?token=${t}`);
+    const es = new EventSource(`${API}/stream?token=${encodeURIComponent(t)}`);
     const targetOrderId = new URLSearchParams(window.location.search).get('newOrderId');
     const dashboardOpenedAt = Date.now();
 
@@ -279,8 +467,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       try {
         const response = await apiFetch('/orders?limit=20&status=pending,received,confirmed');
         if (!response.ok) throw new Error('Could not check for pending orders.');
-        const data = await response.json();
-        const orders: IncomingOrder[] = Array.isArray(data.items) ? data.items : [];
+        const data = (await response.json()) as { items?: IncomingOrder[] };
+        const orders = Array.isArray(data.items) ? data.items : [];
         for (const order of orders) {
           const createdAt = new Date(order.createdAt).getTime();
           const arrivedDuringSession = Number.isFinite(createdAt) && createdAt >= dashboardOpenedAt;
@@ -308,11 +496,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       void apiFetch(`/orders/${encodeURIComponent(targetOrderId)}`)
         .then(async response => {
           if (!response.ok) throw new Error('Could not load the order from this notification.');
-          const order: IncomingOrder = await response.json();
+          const order = (await response.json()) as IncomingOrder;
           if (['pending', 'received', 'confirmed'].includes(order.status)) {
             const createdAt = new Date(order.createdAt).getTime();
-            const isRecent = Number.isFinite(createdAt)
-              && createdAt >= Date.now() - alertSettingsRef.current.duration * 1000;
+            const isRecent =
+              Number.isFinite(createdAt) && createdAt >= Date.now() - alertSettingsRef.current.duration * 1000;
             queueOrder(order, isRecent);
           }
         })
@@ -321,9 +509,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         });
     }
 
-    es.addEventListener('new_order', (e) => {
+    es.addEventListener('new_order', e => {
       try {
-        const order = JSON.parse(e.data);
+        const order = JSON.parse((e as MessageEvent<string>).data) as IncomingOrder;
         queueOrder(order);
         void (async () => {
           if (!('Notification' in window) || Notification.permission !== 'granted') return;
@@ -345,14 +533,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       }
     });
 
-    es.addEventListener('order_status_update', (e) => {
+    es.addEventListener('order_status_update', e => {
       try {
-        const data = JSON.parse(e.data);
+        const data = JSON.parse((e as MessageEvent<string>).data) as unknown;
         window.dispatchEvent(new CustomEvent('admin:order_status_update', { detail: data }));
       } catch (error) {
         console.error('Could not process the order status event:', error);
       }
     });
+
+    es.onerror = () => {
+      // Trigger apiFetch check so expired access tokens refresh and emit admin:token_refreshed
+      void apiFetch('/auth/me').catch(() => {});
+    };
 
     return () => {
       es.close();
@@ -360,10 +553,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       document.removeEventListener('visibilitychange', refreshPendingOrders);
       stopSound(audioCtxRef, soundGainRef);
     };
-  }, [queueOrder]);
+  }, [canHandleOrders, queueOrder, tokenVersion]);
 
   function handleAccept() {
-    if (currentOrder) acceptOrder(currentOrder._id);
+    if (currentOrder) void acceptOrder(currentOrder._id);
   }
 
   function handleDismiss() {
@@ -371,34 +564,29 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     if (currentOrder) {
       setPendingOrders(prev => prev.filter(order => order._id !== currentOrder._id));
     }
-    setCountdown(alertSettings.duration);
   }
+
+  const hasRouteAccess = currentUser ? canAccessDashboardPath(currentUser.role, pathname) : true;
 
   return (
     <div className="flex h-screen overflow-hidden bg-slate-100 relative">
-
       {/* Route change progress bar */}
       <PageLoader />
-      <WebPushEnrollmentOnLoad />
+      {canHandleOrders && <WebPushEnrollmentOnLoad />}
 
       {/* New Order Accept Modal */}
-      {currentOrder && (
+      {canHandleOrders && currentOrder && (
         <div className="fixed inset-0 z-[200] flex items-stretch justify-center p-0 sm:items-center sm:p-4">
-          {/* Backdrop */}
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-          
-          {/* Modal */}
+
           <div className="relative flex min-h-dvh w-full max-w-md flex-col overflow-y-auto bg-gradient-to-b from-emerald-950 via-emerald-900 to-slate-950 shadow-2xl animate-in zoom-in-95 fade-in duration-200 sm:min-h-0 sm:rounded-2xl">
-            
-            {/* Timer bar */}
             <div className="h-1.5 shrink-0 bg-white/10">
-              <div 
+              <div
                 className="h-full bg-emerald-300 transition-all duration-1000 ease-linear rounded-r-full"
                 style={{ width: `${(countdown / alertSettings.duration) * 100}%` }}
               />
             </div>
 
-            {/* Header */}
             <div className="bg-emerald-950/50 px-6 pt-10 pb-6 flex items-center justify-between text-white sm:pt-8">
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 bg-white/10 border border-white/15 rounded-full flex items-center justify-center animate-pulse">
@@ -419,9 +607,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </div>
             </div>
 
-            {/* Order details */}
             <div className="mx-4 my-5 rounded-2xl bg-white px-5 py-4 shadow-xl space-y-3">
-              {/* Customer */}
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <div className="w-8 h-8 bg-indigo-100 text-indigo-600 rounded-full flex items-center justify-center text-xs font-bold">
@@ -437,7 +623,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 </span>
               </div>
 
-              {/* Items */}
               <div className="bg-gray-50 rounded-xl p-3 space-y-2 max-h-36 overflow-y-auto">
                 {currentOrder.items.slice(0, 5).map((item, i) => (
                   <div key={i} className="flex items-center justify-between text-sm">
@@ -453,14 +638,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 )}
               </div>
 
-              {/* Total */}
               <div className="flex items-center justify-between pt-2 border-t border-gray-100">
                 <span className="text-sm text-gray-500 font-medium">Order Total</span>
                 <span className="text-xl font-black text-gray-900">₹{currentOrder.total?.toLocaleString('en-IN')}</span>
               </div>
             </div>
 
-            {/* Actions */}
             <div className="mt-auto px-5 pb-8 pt-2 flex flex-col-reverse gap-3 sm:flex-row sm:pb-5">
               <button
                 onClick={handleDismiss}
@@ -482,7 +665,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </button>
             </div>
 
-            {/* Queue indicator */}
             {pendingOrders.length > 1 && (
               <div className="px-5 pb-4 -mt-2">
                 <p className="text-xs text-center text-white/55">{pendingOrders.length - 1} more order{pendingOrders.length === 2 ? '' : 's'} waiting</p>
@@ -500,7 +682,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       {/* Sidebar */}
       <div className={`fixed inset-y-0 left-0 z-30 transform transition-transform duration-200 lg:static lg:translate-x-0 h-full flex-shrink-0 flex ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <Suspense fallback={<div className="w-[304px] bg-white border-r border-gray-200 h-full shadow-sm" />}>
-          <Sidebar onClose={() => setSidebarOpen(false)} />
+          <Sidebar onClose={() => setSidebarOpen(false)} userRole={currentUser?.role ?? null} />
         </Suspense>
       </div>
 
@@ -508,34 +690,49 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         {/* Topbar */}
         <header className="h-16 bg-white border-b border-slate-200 flex items-center px-4 sm:px-6 shrink-0 gap-3 z-10">
-          {/* Hamburger */}
-          <button onClick={() => setSidebarOpen(true)}
-            className="lg:hidden p-2 rounded-lg text-slate-500 hover:bg-slate-100 transition-colors">
+          <button
+            type="button"
+            aria-label="Open navigation"
+            onClick={() => setSidebarOpen(true)}
+            className="lg:hidden p-2 rounded-lg text-slate-500 hover:bg-slate-100 transition-colors"
+          >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
             </svg>
           </button>
 
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <img src="/unnamed.webp" alt="" className="h-8 w-8 rounded-lg object-contain" />
+            <Image src="/unnamed.webp" alt="" width={32} height={32} className="h-8 w-8 rounded-lg object-contain" />
             <span className="truncate text-sm font-bold text-slate-700">Clickit Admin</span>
           </div>
 
-          <div className="flex flex-col items-end shrink-0">
-            <button type="button" onClick={enableRingtone} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap">
-              {ringtoneEnabled ? '🔔 Test' : '🔔 Enable'}
-            </button>
-            {ringtoneError && <p role="alert" className="mt-1 w-28 text-right text-[10px] text-red-600 leading-tight">{ringtoneError}</p>}
-          </div>
+          {canHandleOrders && (
+            <div className="flex flex-col items-end shrink-0">
+              <button
+                type="button"
+                onClick={enableRingtone}
+                className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+              >
+                {ringtoneEnabled ? '🔔 Test' : '🔔 Enable'}
+              </button>
+              {ringtoneError && (
+                <p role="alert" className="mt-1 w-28 text-right text-[10px] text-red-600 leading-tight">
+                  {ringtoneError}
+                </p>
+              )}
+            </div>
+          )}
 
-          {/* Image Guide Helper */}
           <ImageGuidePanel />
 
-          {/* Admin badge */}
           <div className="flex items-center gap-2.5">
             <div className="text-right hidden sm:block">
-              <p className="text-xs font-semibold text-slate-700">Admin</p>
-              <p className="text-[10px] text-slate-400">Super Admin</p>
+              <p className="text-xs font-semibold text-slate-700">
+                {currentUser?.name || currentUser?.email || 'Admin'}
+              </p>
+              <p className="text-[10px] text-slate-400">
+                {getRoleLabel(currentUser?.role)}
+              </p>
             </div>
             <div className="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center">
               <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -546,9 +743,24 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </header>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto relative">
-          <Suspense fallback={<div className="flex items-center justify-center h-64"><div className="w-8 h-8 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" /></div>}>
-            {children}
-          </Suspense>
+          {!authChecked && !currentUser ? (
+            <div className="flex items-center justify-center h-64">
+              <div className="w-8 h-8 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : !hasRouteAccess ? (
+            <div className="flex flex-col items-center justify-center h-full text-center p-8">
+              <div className="w-16 h-16 bg-red-50 text-red-500 rounded-2xl flex items-center justify-center text-2xl mb-4">🔒</div>
+              <h1 className="text-xl font-bold text-gray-900 mb-2">Access Denied</h1>
+              <p className="text-gray-500 max-w-sm mb-5">Your role ({getRoleLabel(currentUser?.role)}) does not have permission to view this section.</p>
+              <Link href="/dashboard" className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-700">
+                Back to Dashboard
+              </Link>
+            </div>
+          ) : (
+            <Suspense fallback={<div className="flex items-center justify-center h-64"><div className="w-8 h-8 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" /></div>}>
+              {children}
+            </Suspense>
+          )}
         </main>
       </div>
     </div>

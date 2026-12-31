@@ -80,7 +80,7 @@ router.post('/', requireAuth, async (req: AuthedRequest, res: Response) => {
 
     let isVerifiedPurchase = false;
     if (orderId) {
-      const order = await Order.findOne({ _id: orderId, customer: req.user!.sub, status: 'delivered' });
+      const order = await Order.findOne({ _id: orderId, customer: req.user!.sub, status: { $in: ['delivered', 'completed'] } });
       if (order) isVerifiedPurchase = true;
     }
 

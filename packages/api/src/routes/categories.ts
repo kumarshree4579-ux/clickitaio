@@ -102,6 +102,16 @@ router.put('/:id', requireAuth, requireRole('super_admin', 'inventory_staff'), v
 });
 
 router.delete('/:id', requireAuth, requireRole('super_admin'), async (req: Request, res: Response) => {
+  const [hasChild, hasProduct] = await Promise.all([
+    Category.exists({ parent: req.params.id }),
+    Product.exists({ $or: [{ category: req.params.id }, { subCategory: req.params.id }] }),
+  ]);
+  if (hasChild) {
+    return res.status(409).json({ error: 'Cannot delete a category that still has subcategories. Delete or reassign them first.' });
+  }
+  if (hasProduct) {
+    return res.status(409).json({ error: 'Cannot delete a category that still has products assigned. Reassign or remove those products first.' });
+  }
   await Category.findByIdAndDelete(req.params.id);
   return res.json({ success: true });
 });

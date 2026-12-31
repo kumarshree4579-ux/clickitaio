@@ -1,6 +1,9 @@
 @import "tailwindcss";
 
 @theme inline {
+  --color-primary: #05b966;
+  --color-primary-dark: #039550;
+  --color-primary-light: #e9fbe9;
   --font-sans: var(--font-geist-sans), system-ui, sans-serif;
 }
 

@@ -1,17 +1,63 @@
 'use client';
 import { useRef, useState } from 'react';
-import { processAndUpload, UploadProgress } from '../../../lib/imageProcessor';
 import * as XLSX from 'xlsx';
-import API from '../../../lib/api';
-const token = () => localStorage.getItem('token') || '';
+import { apiFetch } from '../../../lib/apiFetch';
+import { processAndUpload, type UploadProgress } from '../../../lib/imageProcessor';
 
 const IMPORT_HEADERS = [
-  'SKU', 'Product Name', 'Barcode', 'Category', 'Sub Category', 'Brand',
-  'MRP', 'Selling Price', 'Cost Price', 'GST', 'Stock', 'Min Stock',
-  'Short Description', 'Description', 'Weight', 'Warranty', 'Return Policy',
-  'Tags', 'Images', 'Status', 'Featured', 'New Arrival', 'Best Seller',
-  'Trending', 'Meta Title', 'Meta Description',
+  'SKU',
+  'Product Name',
+  'Barcode',
+  'Category',
+  'Sub Category',
+  'Brand',
+  'MRP',
+  'Selling Price',
+  'Cost Price',
+  'GST',
+  'Stock',
+  'Min Stock',
+  'Short Description',
+  'Description',
+  'Weight',
+  'Warranty',
+  'Return Policy',
+  'Tags',
+  'Images',
+  'Status',
+  'Featured',
+  'New Arrival',
+  'Best Seller',
+  'Trending',
+  'Meta Title',
+  'Meta Description',
+  'Variants',
 ];
+
+type ImportRow = Record<string, unknown>;
+
+interface MissingImageItem {
+  row: number;
+  sku: string;
+  filename: string;
+}
+
+interface ImportErrorItem {
+  row: number;
+  sku: string;
+  error: string;
+}
+
+interface ImportProgressState {
+  total: number;
+  processed: number;
+  created: number;
+  updated: number;
+  skipped: number;
+  errors: number;
+  missingImages: MissingImageItem[];
+  errorList: ImportErrorItem[];
+}
 
 export default function ImportPage() {
   // ─── Media Upload State ───
@@ -19,6 +65,7 @@ export default function ImportPage() {
   const [mediaFiles, setMediaFiles] = useState<File[]>([]);
   const [mediaProgress, setMediaProgress] = useState<UploadProgress | null>(null);
   const [mediaResult, setMediaResult] = useState<{ uploaded: number; failed: number } | null>(null);
+  const [mediaError, setMediaError] = useState('');
 
   // ─── CSV Import State ───
   const csvRef = useRef<HTMLInputElement>(null);
@@ -27,33 +74,33 @@ export default function ImportPage() {
   const [importError, setImportError] = useState('');
   const [exportingProducts, setExportingProducts] = useState(false);
   const [exportError, setExportError] = useState('');
-  const [parsedRows, setParsedRows] = useState<any[]>([]);
+  const [parsedRows, setParsedRows] = useState<ImportRow[]>([]);
   const [existingSkus, setExistingSkus] = useState<string[]>([]);
   const [conflictAction, setConflictAction] = useState<'pending' | 'skip' | 'override' | null>(null);
-  const [importProgress, setImportProgress] = useState<{
-    total: number;
-    processed: number;
-    created: number;
-    updated: number;
-    skipped: number;
-    errors: number;
-    missingImages: any[];
-    errorList: any[];
-  } | null>(null);
+  const [importProgress, setImportProgress] = useState<ImportProgressState | null>(null);
 
   // ─── Media Upload Handlers ───
   function handleMediaSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const files = e.target.files;
-    if (files) setMediaFiles(Array.from(files));
+    if (files) {
+      setMediaFiles(Array.from(files));
+      setMediaError('');
+    }
   }
 
   async function startMediaUpload() {
     if (mediaFiles.length === 0) return;
     setMediaResult(null);
-    const result = await processAndUpload(mediaFiles, API!, token(), (progress) => setMediaProgress(progress));
-    setMediaResult({ uploaded: result.uploaded, failed: result.failed });
-    setMediaFiles([]);
-    if (mediaRef.current) mediaRef.current.value = '';
+    setMediaError('');
+    try {
+      const result = await processAndUpload(mediaFiles, progress => setMediaProgress(progress));
+      setMediaResult({ uploaded: result.uploaded, failed: result.failed });
+      setMediaFiles([]);
+      if (mediaRef.current) mediaRef.current.value = '';
+    } catch (err) {
+      setMediaError(err instanceof Error ? err.message : 'Media upload failed. Please try again.');
+      setMediaProgress(null);
+    }
   }
 
   // ─── CSV Import Handlers ───
@@ -68,30 +115,32 @@ export default function ImportPage() {
     setImportProgress(null);
 
     const reader = new FileReader();
-    reader.onload = async (evt) => {
+    reader.onload = async evt => {
       try {
-        const bstr = evt.target?.result;
-        const wb = XLSX.read(bstr, { type: 'binary' });
+        const buffer = evt.target?.result;
+        if (!(buffer instanceof ArrayBuffer)) {
+          setImportError('Failed to read the selected file.');
+          return;
+        }
+        const wb = XLSX.read(new Uint8Array(buffer), { type: 'array' });
         const wsname = wb.SheetNames[0];
         const ws = wb.Sheets[wsname];
-        const data = XLSX.utils.sheet_to_json(ws, { defval: '' });
+        const data = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '' });
 
         if (data.length === 0) {
           setImportError('File is empty.');
           return;
         }
 
-        // Normalize keys to lowercase for easier access
-        const normalizedData = data.map((row: any) => {
-          const newRow: any = {};
+        const normalizedData: ImportRow[] = data.map(row => {
+          const newRow: ImportRow = {};
           Object.keys(row).forEach(key => {
             newRow[key.toLowerCase().trim()] = row[key];
           });
           return newRow;
         });
 
-        // Extract SKUs
-        const skus = normalizedData.map(r => String(r.sku || '')).filter(Boolean);
+        const skus = normalizedData.map(r => String(r.sku || '').trim()).filter(Boolean);
         if (skus.length === 0) {
           setImportError('No SKUs found in the file.');
           return;
@@ -100,42 +149,51 @@ export default function ImportPage() {
         setParsedRows(normalizedData);
         setImporting(true);
 
-        // Pre-flight check
-        const res = await fetch(`${API}/import/analyze`, {
+        const res = await apiFetch('/import/analyze', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ skus }),
         });
 
-        if (!res.ok) throw new Error('Failed to analyze SKUs');
-        const { existingSkus } = await res.json();
-        
-        setExistingSkus(existingSkus);
-        if (existingSkus.length > 0) {
+        if (!res.ok) {
+          const errData = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(errData.error || 'Failed to analyze SKUs');
+        }
+        const analyzed = (await res.json()) as { existingSkus?: string[] };
+        const foundExisting = Array.isArray(analyzed.existingSkus) ? analyzed.existingSkus : [];
+
+        setExistingSkus(foundExisting);
+        if (foundExisting.length > 0) {
           setConflictAction('pending');
         } else {
-          startImportLoop(normalizedData, existingSkus, 'none');
+          void startImportLoop(normalizedData, foundExisting, 'none');
         }
-      } catch (err: any) {
-        setImportError(err.message || 'Failed to parse file');
+      } catch (err: unknown) {
+        setImportError(err instanceof Error ? err.message : 'Failed to parse file');
         setImporting(false);
       }
     };
-    reader.readAsBinaryString(file);
+    reader.readAsArrayBuffer(file);
   }
 
-  async function startImportLoop(rows: any[], existing: string[], action: 'skip' | 'override' | 'none') {
+  async function startImportLoop(rows: ImportRow[], existing: string[], action: 'skip' | 'override' | 'none') {
     setConflictAction(null);
-    const progress = {
-      total: rows.length, processed: 0, created: 0, updated: 0, skipped: 0, errors: 0,
-      missingImages: [] as any[], errorList: [] as any[]
+    const progress: ImportProgressState = {
+      total: rows.length,
+      processed: 0,
+      created: 0,
+      updated: 0,
+      skipped: 0,
+      errors: 0,
+      missingImages: [],
+      errorList: [],
     };
     setImportProgress({ ...progress });
 
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
-      const sku = String(row.sku || '');
-      
+      const sku = String(row.sku || '').trim();
+
       if (!sku) {
         progress.errors++;
         progress.errorList.push({ row: i + 2, sku: 'Unknown', error: 'Missing SKU' });
@@ -152,13 +210,17 @@ export default function ImportPage() {
       }
 
       try {
-        const res = await fetch(`${API}/import/single`, {
+        const res = await apiFetch('/import/single', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ rowData: row, override: action === 'override' }),
         });
 
-        const data = await res.json();
+        const data = (await res.json().catch(() => ({}))) as {
+          status?: string;
+          error?: string;
+          missingImages?: string[];
+        };
         if (!res.ok || data.status === 'error') {
           progress.errors++;
           progress.errorList.push({ row: i + 2, sku, error: data.error || 'Server error' });
@@ -166,22 +228,22 @@ export default function ImportPage() {
           if (data.status === 'created') progress.created++;
           if (data.status === 'updated') progress.updated++;
           if (data.status === 'skipped') progress.skipped++;
-          
-          if (data.missingImages && data.missingImages.length > 0) {
-            data.missingImages.forEach((img: string) => {
+
+          if (Array.isArray(data.missingImages) && data.missingImages.length > 0) {
+            data.missingImages.forEach(img => {
               progress.missingImages.push({ row: i + 2, sku, filename: img });
             });
           }
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         progress.errors++;
-        progress.errorList.push({ row: i + 2, sku, error: err.message });
+        progress.errorList.push({ row: i + 2, sku, error: err instanceof Error ? err.message : 'Network error' });
       }
 
       progress.processed++;
       setImportProgress({ ...progress });
     }
-    
+
     setImporting(false);
     if (csvRef.current) csvRef.current.value = '';
     setCsvFileName('');
@@ -189,17 +251,41 @@ export default function ImportPage() {
 
   function downloadTemplate() {
     const sample = [
-      'SKU001', 'Sample Product', '1234567890', 'Electronics', 'Mobile Accessories', 'Samsung',
-      '999', '799', '500', '18', '50', '5',
-      'A great product', 'Detailed description here...', '250', '1 Year', '7 Days Return',
-      'tag1,tag2,tag3', '3827.jpg|3828.jpg', 'active', 'true', 'false', 'true',
-      'false', 'Sample Product - Buy Online', 'Best price for sample product',
+      'SKU001',
+      'Sample Product',
+      '1234567890',
+      'Electronics',
+      'Mobile Accessories',
+      'Samsung',
+      '999',
+      '799',
+      '500',
+      '18',
+      '50',
+      '5',
+      'A great product',
+      'Detailed description here...',
+      '250',
+      '1 Year',
+      '7 Days Return',
+      'tag1,tag2,tag3',
+      '3827.jpg|3828.jpg',
+      'active',
+      'true',
+      'false',
+      'true',
+      'false',
+      'Sample Product - Buy Online',
+      'Best price for sample product',
+      '',
     ];
     const csv = [IMPORT_HEADERS.join(','), sample.map(v => `"${v}"`).join(',')].join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url; a.download = 'product_import_template.csv'; a.click();
+    a.href = url;
+    a.download = 'product_import_template.csv';
+    a.click();
     URL.revokeObjectURL(url);
   }
 
@@ -207,11 +293,9 @@ export default function ImportPage() {
     setExportingProducts(true);
     setExportError('');
     try {
-      const response = await fetch(`${API}/import/products/export`, {
-        headers: { Authorization: `Bearer ${token()}` },
-      });
+      const response = await apiFetch('/import/products/export');
       if (!response.ok) throw new Error('Failed to export products');
-      const products = await response.json();
+      const products = (await response.json()) as Record<string, unknown>[];
       if (!Array.isArray(products) || products.length === 0) {
         setExportError('There are no products to export.');
         return;
@@ -235,18 +319,18 @@ export default function ImportPage() {
 
   function downloadErrorReports() {
     if (!importProgress || importProgress.errorList.length === 0) return;
-    
+
     const headers = ['Row', 'SKU', 'Error Message'];
-    const rows = importProgress.errorList.map(err => 
-      [err.row, `"${err.sku}"`, `"${String(err.error).replace(/"/g, '""')}"`].join(',')
+    const rows = importProgress.errorList.map(err =>
+      [err.row, `"${err.sku}"`, `"${String(err.error).replace(/"/g, '""')}"`].join(','),
     );
-    
+
     const csv = [headers.join(','), ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `import_errors_${new Date().getTime()}.csv`;
+    a.download = `import_errors_${Date.now()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -299,6 +383,8 @@ export default function ImportPage() {
             />
           </label>
 
+          {mediaError && <p role="alert" className="text-red-600 text-sm bg-red-50 p-3 rounded-lg">{mediaError}</p>}
+
           {mediaProgress && mediaProgress.phase !== 'done' && (
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs text-gray-500">
@@ -337,7 +423,8 @@ export default function ImportPage() {
           )}
 
           <button
-            onClick={startMediaUpload}
+            type="button"
+            onClick={() => void startMediaUpload()}
             disabled={mediaFiles.length === 0 || (mediaProgress !== null && mediaProgress.phase !== 'done')}
             className="w-full bg-violet-600 text-white py-3 rounded-lg font-semibold hover:bg-violet-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-sm"
           >
@@ -362,7 +449,7 @@ export default function ImportPage() {
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-xs text-blue-700 space-y-1">
             <p className="font-semibold">Column format:</p>
             <p className="font-mono text-[11px] bg-blue-100 p-2 rounded overflow-x-auto">
-              SKU, Product Name, Barcode, Category, Sub Category, Brand, MRP, Selling Price, Cost Price, GST, Stock, Min Stock, Short Description, Description, Weight, Warranty, Return Policy, Tags, Images, Status, Featured, New Arrival, Best Seller, Trending, Meta Title, Meta Description
+              SKU, Product Name, Barcode, Category, Sub Category, Brand, MRP, Selling Price, Cost Price, GST, Stock, Min Stock, Short Description, Description, Weight, Warranty, Return Policy, Tags, Images, Status, Featured, New Arrival, Best Seller, Trending, Meta Title, Meta Description, Variants
             </p>
             <p>• <strong>Images:</strong> pipe-separated URLs or uploaded filenames. Exported URLs map back to their existing images.</p>
             <p>• <strong>Category/Brand:</strong> auto-created if not found</p>
@@ -373,12 +460,14 @@ export default function ImportPage() {
             className={`block border-2 border-dashed border-gray-200 rounded-xl p-6 text-center hover:border-blue-400 transition-colors ${importing ? 'opacity-50 pointer-events-none' : 'cursor-pointer'}`}
           >
             <p className="text-3xl mb-2">📊</p>
-            {csvFileName
-              ? <p className="text-sm font-semibold text-blue-600">{csvFileName}</p>
-              : <>
-                  <p className="text-sm text-gray-600 font-medium">Upload Excel (.xlsx) or CSV</p>
-                  <p className="text-xs text-gray-400 mt-1">Click to choose file</p>
-                </>}
+            {csvFileName ? (
+              <p className="text-sm font-semibold text-blue-600">{csvFileName}</p>
+            ) : (
+              <>
+                <p className="text-sm text-gray-600 font-medium">Upload Excel (.xlsx) or CSV</p>
+                <p className="text-xs text-gray-400 mt-1">Click to choose file</p>
+              </>
+            )}
             <input
               ref={csvRef}
               id="csv-input"
@@ -391,7 +480,7 @@ export default function ImportPage() {
           </label>
 
           {importError && <p className="text-red-500 text-sm bg-red-50 p-3 rounded-lg">{importError}</p>}
-          
+
           <div className="grid gap-3 sm:grid-cols-2">
             <button
               type="button"
@@ -402,7 +491,7 @@ export default function ImportPage() {
             </button>
             <button
               type="button"
-              onClick={exportAllProducts}
+              onClick={() => void exportAllProducts()}
               disabled={exportingProducts || importing}
               className="w-full border border-blue-200 bg-blue-50 px-4 py-3 rounded-lg text-sm hover:bg-blue-100 font-medium text-blue-700 disabled:opacity-50"
             >
@@ -411,7 +500,6 @@ export default function ImportPage() {
           </div>
           {exportError && <p className="text-red-500 text-sm bg-red-50 p-3 rounded-lg">{exportError}</p>}
 
-          {/* Conflict Resolution UI */}
           {conflictAction === 'pending' && (
             <div className="bg-amber-50 border border-amber-200 rounded-lg p-5 space-y-4">
               <div>
@@ -419,17 +507,24 @@ export default function ImportPage() {
                 <p className="text-sm text-amber-700 mt-1">Existing products are matched by SKU. Choose whether to keep them unchanged or update them from this file.</p>
               </div>
               <div className="flex gap-3">
-                <button onClick={() => startImportLoop(parsedRows, existingSkus, 'skip')} className="flex-1 bg-white border border-amber-300 text-amber-800 py-2.5 rounded-lg font-semibold hover:bg-amber-100 transition-colors text-sm shadow-sm">
+                <button
+                  type="button"
+                  onClick={() => void startImportLoop(parsedRows, existingSkus, 'skip')}
+                  className="flex-1 bg-white border border-amber-300 text-amber-800 py-2.5 rounded-lg font-semibold hover:bg-amber-100 transition-colors text-sm shadow-sm"
+                >
                   Skip All
                 </button>
-                <button onClick={() => startImportLoop(parsedRows, existingSkus, 'override')} className="flex-1 bg-amber-600 text-white py-2.5 rounded-lg font-semibold hover:bg-amber-700 transition-colors text-sm shadow-sm">
+                <button
+                  type="button"
+                  onClick={() => void startImportLoop(parsedRows, existingSkus, 'override')}
+                  className="flex-1 bg-amber-600 text-white py-2.5 rounded-lg font-semibold hover:bg-amber-700 transition-colors text-sm shadow-sm"
+                >
                   Update Existing Products
                 </button>
               </div>
             </div>
           )}
 
-          {/* Import Progress & Results */}
           {importProgress && (
             <div className="border border-gray-100 rounded-xl p-5 space-y-5 bg-white shadow-sm">
               <div className="space-y-2">
@@ -471,7 +566,8 @@ export default function ImportPage() {
                       <span>❌</span> Row Errors:
                     </p>
                     {importProgress.errorList.length > 1 && (
-                      <button 
+                      <button
+                        type="button"
                         onClick={downloadErrorReports}
                         className="bg-white border border-red-200 text-red-600 px-3 py-1.5 rounded-lg text-xs font-semibold hover:bg-red-50 transition-colors shadow-sm flex items-center gap-1"
                       >
@@ -480,7 +576,7 @@ export default function ImportPage() {
                     )}
                   </div>
                   <div className="space-y-1 max-h-48 overflow-y-auto">
-                    {importProgress.errorList.map((r: any, i: number) => (
+                    {importProgress.errorList.map((r, i) => (
                       <p key={i} className="text-xs text-red-600 font-medium bg-red-100/50 p-2 rounded">
                         <span className="font-bold text-red-700">Row {r.row} ({r.sku}):</span> {r.error}
                       </p>
@@ -496,7 +592,7 @@ export default function ImportPage() {
                   </p>
                   <p className="text-[11px] text-amber-600">These products were created/updated but the listed images were not found:</p>
                   <div className="space-y-1">
-                    {importProgress.missingImages.map((m: any, i: number) => (
+                    {importProgress.missingImages.map((m, i) => (
                       <p key={i} className="text-xs text-amber-700 font-mono">
                         Row {m.row} • <span className="font-semibold">{m.sku}</span> → <code className="bg-amber-100 px-1 rounded">{m.filename}</code>
                       </p>

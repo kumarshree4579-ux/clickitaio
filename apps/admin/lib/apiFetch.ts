@@ -1,13 +1,16 @@
 import { createApiFetch, type ApiFetchOptions } from '@ecom/shared/apiFetch';
 import API from './api';
+import { clearAdminSession, setAdminSessionCookies } from './auth';
 
 function clearAdminCookies() {
-  document.cookie = 'token=; path=/; max-age=0';
-  document.cookie = 'refreshToken=; path=/; max-age=0';
+  clearAdminSession();
 }
 
 function setAdminTokenCookie(token: string) {
-  document.cookie = `token=${token}; path=/; SameSite=Strict; max-age=604800`;
+  setAdminSessionCookies(token);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('admin:token_refreshed', { detail: { token } }));
+  }
 }
 
 const _apiFetch = createApiFetch(API);

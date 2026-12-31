@@ -1,70 +1,238 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { showAlert, showConfirm } from '@ecom/shared/dialog';
+import { apiFetch } from '../../../lib/apiFetch';
 
-import API from '../../../lib/api';
-const token = () => localStorage.getItem('token');
+interface CouponItem {
+  _id: string;
+  code: string;
+  type: 'flat' | 'percentage' | 'free_shipping';
+  value: number;
+  minOrderAmount: number;
+  maxDiscount?: number;
+  usageLimit?: number;
+  usedCount: number;
+  perCustomerLimit: number;
+  expiresAt?: string;
+  description?: string;
+  isActive: boolean;
+}
 
-const empty = { code: '', type: 'flat', value: '', minOrderAmount: '0', maxDiscount: '', usageLimit: '', perCustomerLimit: '1', expiresAt: '', description: '', isActive: true };
+interface CouponFormState {
+  code: string;
+  type: 'flat' | 'percentage' | 'free_shipping';
+  value: string;
+  minOrderAmount: string;
+  maxDiscount: string;
+  usageLimit: string;
+  perCustomerLimit: string;
+  expiresAt: string;
+  description: string;
+  isActive: boolean;
+}
+
+const empty: CouponFormState = {
+  code: '',
+  type: 'flat',
+  value: '',
+  minOrderAmount: '0',
+  maxDiscount: '',
+  usageLimit: '',
+  perCustomerLimit: '1',
+  expiresAt: '',
+  description: '',
+  isActive: true,
+};
+
+function toLocalDateTimeInput(iso?: string): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const offsetMs = date.getTimezoneOffset() * 60_000;
+  return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
+}
 
 export default function CouponsPage() {
-  const [coupons, setCoupons] = useState<any[]>([]);
-  const [form, setForm] = useState<any>(empty);
+  const [coupons, setCoupons] = useState<CouponItem[]>([]);
+  const [loadError, setLoadError] = useState('');
+  const [form, setForm] = useState<CouponFormState>(empty);
   const [editing, setEditing] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
 
-  async function load() {
-    const data = await fetch(`${API}/coupons`, { headers: { Authorization: `Bearer ${token()}` } }).then(r => r.json());
-    setCoupons(data);
-  }
+  const load = useCallback(async () => {
+    try {
+      const res = await apiFetch('/coupons');
+      const data = (await res.json().catch(() => ({}))) as CouponItem[] | { error?: string };
+      if (!res.ok) {
+        throw new Error(!Array.isArray(data) && data.error ? data.error : 'Could not load coupons.');
+      }
+      setCoupons(Array.isArray(data) ? data : []);
+      setLoadError('');
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Could not load coupons.');
+    }
+  }, []);
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    const timer = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(timer);
+  }, [load]);
 
   async function save() {
-    const url = editing ? `${API}/coupons/${editing}` : `${API}/coupons`;
-    const body = { ...form, value: Number(form.value), minOrderAmount: Number(form.minOrderAmount), perCustomerLimit: Number(form.perCustomerLimit), maxDiscount: form.maxDiscount ? Number(form.maxDiscount) : undefined, usageLimit: form.usageLimit ? Number(form.usageLimit) : undefined, expiresAt: form.expiresAt || undefined };
-    const res = await fetch(url, { method: editing ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` }, body: JSON.stringify(body) });
-    if (!res.ok) { const e = await res.json(); void showAlert(e.error, 'Could not save coupon'); return; }
-    setForm(empty); setEditing(null); setShowForm(false); load();
+    try {
+      const url = editing ? `/coupons/${editing}` : '/coupons';
+      const body = {
+        code: form.code.trim().toUpperCase(),
+        type: form.type,
+        value: form.type === 'free_shipping' ? 0 : Number(form.value) || 0,
+        minOrderAmount: Number(form.minOrderAmount) || 0,
+        perCustomerLimit: Math.max(1, Number(form.perCustomerLimit) || 1),
+        maxDiscount: form.maxDiscount ? Number(form.maxDiscount) : editing ? null : undefined,
+        usageLimit: form.usageLimit ? Number(form.usageLimit) : editing ? null : undefined,
+        expiresAt: form.expiresAt ? new Date(form.expiresAt).toISOString() : editing ? null : undefined,
+        description: form.description,
+        isActive: form.isActive,
+      };
+      const res = await apiFetch(url, {
+        method: editing ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const e = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        void showAlert(e.error || 'Could not save coupon', 'Could not save coupon');
+        return;
+      }
+      setForm(empty);
+      setEditing(null);
+      setShowForm(false);
+      await load();
+    } catch {
+      void showAlert('Could not save coupon', 'Could not save coupon');
+    }
   }
 
   async function del(id: string) {
-    if (!await showConfirm('Delete coupon?', 'Delete coupon?')) return;
-    await fetch(`${API}/coupons/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token()}` } });
-    load();
+    if (!(await showConfirm('Delete coupon?', 'Delete coupon?'))) return;
+    const res = await apiFetch(`/coupons/${id}`, { method: 'DELETE' });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      void showAlert(data.error || 'Could not delete coupon.', 'Delete failed');
+      return;
+    }
+    await load();
   }
 
-  async function toggle(c: any) {
-    await fetch(`${API}/coupons/${c._id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` }, body: JSON.stringify({ isActive: !c.isActive }) });
-    load();
+  async function toggle(c: CouponItem) {
+    const res = await apiFetch(`/coupons/${c._id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isActive: !c.isActive }),
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      void showAlert(data.error || 'Could not update coupon status.', 'Update failed');
+      return;
+    }
+    await load();
   }
 
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold text-gray-800">Coupons</h1>
-        <button onClick={() => { setShowForm(true); setEditing(null); setForm(empty); }} className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700">+ Create Coupon</button>
+        <button
+          type="button"
+          onClick={() => {
+            setShowForm(true);
+            setEditing(null);
+            setForm(empty);
+          }}
+          className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700"
+        >
+          + Create Coupon
+        </button>
       </div>
+
+      {loadError && (
+        <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          {loadError}
+        </div>
+      )}
 
       {showForm && (
         <div className="bg-white rounded-xl shadow p-5 mb-6 grid grid-cols-2 gap-3 max-w-2xl">
           <h2 className="col-span-2 font-semibold text-gray-700">{editing ? 'Edit' : 'New'} Coupon</h2>
-          <input placeholder="Code (e.g. SAVE20)" value={form.code} onChange={e => setForm((f: any) => ({ ...f, code: e.target.value.toUpperCase() }))} className="border rounded-lg px-3 py-2 text-sm uppercase" />
-          <select value={form.type} onChange={e => setForm((f: any) => ({ ...f, type: e.target.value }))} className="border rounded-lg px-3 py-2 text-sm">
+          <input
+            placeholder="Code (e.g. SAVE20)"
+            value={form.code}
+            onChange={e => setForm(f => ({ ...f, code: e.target.value.toUpperCase() }))}
+            className="border rounded-lg px-3 py-2 text-sm uppercase"
+          />
+          <select
+            value={form.type}
+            onChange={e => setForm(f => ({ ...f, type: e.target.value as CouponFormState['type'] }))}
+            className="border rounded-lg px-3 py-2 text-sm"
+          >
             <option value="flat">Flat (₹)</option>
             <option value="percentage">Percentage (%)</option>
             <option value="free_shipping">Free Shipping</option>
           </select>
-          <input placeholder="Value" type="number" value={form.value} onChange={e => setForm((f: any) => ({ ...f, value: e.target.value }))} className="border rounded-lg px-3 py-2 text-sm" />
-          <input placeholder="Min Order Amount" type="number" value={form.minOrderAmount} onChange={e => setForm((f: any) => ({ ...f, minOrderAmount: e.target.value }))} className="border rounded-lg px-3 py-2 text-sm" />
-          <input placeholder="Max Discount (optional)" type="number" value={form.maxDiscount} onChange={e => setForm((f: any) => ({ ...f, maxDiscount: e.target.value }))} className="border rounded-lg px-3 py-2 text-sm" />
-          <input placeholder="Usage Limit (optional)" type="number" value={form.usageLimit} onChange={e => setForm((f: any) => ({ ...f, usageLimit: e.target.value }))} className="border rounded-lg px-3 py-2 text-sm" />
-          <input placeholder="Per Customer Limit" type="number" value={form.perCustomerLimit} onChange={e => setForm((f: any) => ({ ...f, perCustomerLimit: e.target.value }))} className="border rounded-lg px-3 py-2 text-sm" />
-          <input type="datetime-local" value={form.expiresAt} onChange={e => setForm((f: any) => ({ ...f, expiresAt: e.target.value }))} className="border rounded-lg px-3 py-2 text-sm" />
-          <input placeholder="Description" value={form.description} onChange={e => setForm((f: any) => ({ ...f, description: e.target.value }))} className="col-span-2 border rounded-lg px-3 py-2 text-sm" />
+          <input
+            placeholder="Value"
+            type="number"
+            value={form.value}
+            disabled={form.type === 'free_shipping'}
+            onChange={e => setForm(f => ({ ...f, value: e.target.value }))}
+            className="border rounded-lg px-3 py-2 text-sm disabled:bg-gray-50"
+          />
+          <input
+            placeholder="Min Order Amount"
+            type="number"
+            value={form.minOrderAmount}
+            onChange={e => setForm(f => ({ ...f, minOrderAmount: e.target.value }))}
+            className="border rounded-lg px-3 py-2 text-sm"
+          />
+          <input
+            placeholder="Max Discount (optional)"
+            type="number"
+            value={form.maxDiscount}
+            onChange={e => setForm(f => ({ ...f, maxDiscount: e.target.value }))}
+            className="border rounded-lg px-3 py-2 text-sm"
+          />
+          <input
+            placeholder="Usage Limit (optional)"
+            type="number"
+            value={form.usageLimit}
+            onChange={e => setForm(f => ({ ...f, usageLimit: e.target.value }))}
+            className="border rounded-lg px-3 py-2 text-sm"
+          />
+          <input
+            placeholder="Per Customer Limit"
+            type="number"
+            value={form.perCustomerLimit}
+            onChange={e => setForm(f => ({ ...f, perCustomerLimit: e.target.value }))}
+            className="border rounded-lg px-3 py-2 text-sm"
+          />
+          <input
+            type="datetime-local"
+            value={form.expiresAt}
+            onChange={e => setForm(f => ({ ...f, expiresAt: e.target.value }))}
+            className="border rounded-lg px-3 py-2 text-sm"
+          />
+          <input
+            placeholder="Description"
+            value={form.description}
+            onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
+            className="col-span-2 border rounded-lg px-3 py-2 text-sm"
+          />
           <div className="col-span-2 flex gap-2">
-            <button onClick={save} className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700">Save</button>
-            <button onClick={() => setShowForm(false)} className="border px-4 py-2 rounded-lg text-sm">Cancel</button>
+            <button type="button" onClick={() => void save()} className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700">
+              Save
+            </button>
+            <button type="button" onClick={() => setShowForm(false)} className="border px-4 py-2 rounded-lg text-sm">
+              Cancel
+            </button>
           </div>
         </div>
       )}
@@ -93,21 +261,53 @@ export default function CouponsPage() {
                 <td className="px-4 py-3 text-gray-500">{c.usedCount}{c.usageLimit ? `/${c.usageLimit}` : ''}</td>
                 <td className="px-4 py-3 text-gray-500 text-xs">{c.expiresAt ? new Date(c.expiresAt).toLocaleDateString('en-IN') : '—'}</td>
                 <td className="px-4 py-3">
-                  <button onClick={() => toggle(c)} className={`px-2 py-0.5 rounded-full text-xs ${c.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+                  <button
+                    type="button"
+                    onClick={() => void toggle(c)}
+                    className={`px-2 py-0.5 rounded-full text-xs ${c.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}
+                  >
                     {c.isActive ? 'Active' : 'Inactive'}
                   </button>
                 </td>
                 <td className="px-4 py-3 flex gap-2">
-                  <button onClick={() => { setForm({ ...c, value: String(c.value), minOrderAmount: String(c.minOrderAmount), maxDiscount: c.maxDiscount ? String(c.maxDiscount) : '', usageLimit: c.usageLimit ? String(c.usageLimit) : '', perCustomerLimit: String(c.perCustomerLimit), expiresAt: c.expiresAt ? new Date(c.expiresAt).toISOString().slice(0, 16) : '' }); setEditing(c._id); setShowForm(true); }} className="text-blue-600 hover:underline text-xs">Edit</button>
-                  <button onClick={() => del(c._id)} className="text-red-500 hover:underline text-xs">Delete</button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForm({
+                        code: c.code,
+                        type: c.type,
+                        value: String(c.value ?? ''),
+                        minOrderAmount: String(c.minOrderAmount ?? 0),
+                        maxDiscount: c.maxDiscount ? String(c.maxDiscount) : '',
+                        usageLimit: c.usageLimit ? String(c.usageLimit) : '',
+                        perCustomerLimit: String(c.perCustomerLimit ?? 1),
+                        expiresAt: toLocalDateTimeInput(c.expiresAt),
+                        description: c.description || '',
+                        isActive: c.isActive,
+                      });
+                      setEditing(c._id);
+                      setShowForm(true);
+                    }}
+                    className="text-blue-600 hover:underline text-xs"
+                  >
+                    Edit
+                  </button>
+                  <button type="button" onClick={() => void del(c._id)} className="text-red-500 hover:underline text-xs">
+                    Delete
+                  </button>
                 </td>
               </tr>
             ))}
-            {coupons.length === 0 && <tr><td colSpan={8} className="px-4 py-8 text-center text-gray-400">No coupons yet</td></tr>}
+            {coupons.length === 0 && (
+              <tr>
+                <td colSpan={8} className="px-4 py-8 text-center text-gray-400">
+                  No coupons yet
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
     </div>
   );
 }
-

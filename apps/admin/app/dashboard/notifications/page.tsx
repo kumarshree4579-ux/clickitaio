@@ -1,8 +1,6 @@
 'use client';
 import { useState } from 'react';
-import API from '../../../lib/api';
-
-const token = () => localStorage.getItem('token');
+import { apiFetch } from '../../../lib/apiFetch';
 
 export default function NotificationsPage() {
   const [title, setTitle] = useState('');
@@ -13,23 +11,20 @@ export default function NotificationsPage() {
 
   const handleBroadcast = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title || !message) return;
-    
+    if (!title.trim() || !message.trim()) return;
+
     setLoading(true);
     setSuccess('');
     setError('');
-    
+
     try {
-      const res = await fetch(`${API}/notifications/broadcast`, {
+      const res = await apiFetch('/notifications/broadcast', {
         method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token()}`
-        },
-        body: JSON.stringify({ title, message })
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: title.trim(), message: message.trim() }),
       });
-      
-      const data = await res.json();
+
+      const data = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
       if (res.ok) {
         setSuccess(data.message || 'Push notification sent to all active devices successfully!');
         setTitle('');
@@ -48,7 +43,9 @@ export default function NotificationsPage() {
     <div className="max-w-2xl mx-auto py-8 px-4">
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-gray-900">Push Notifications</h1>
-        <p className="text-gray-500 mt-2">Send notifications to active web sessions, opted-in web browsers (including in the background), and APK devices.</p>
+        <p className="text-gray-500 mt-2">
+          Send notifications to active web sessions, opted-in web browsers (including in the background), and APK devices.
+        </p>
       </div>
 
       {success && (
@@ -92,7 +89,7 @@ export default function NotificationsPage() {
 
         <button
           type="submit"
-          disabled={loading || !title || !message}
+          disabled={loading || !title.trim() || !message.trim()}
           className="w-full bg-indigo-600 text-white font-bold py-3.5 rounded-xl hover:bg-indigo-700 disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
         >
           {loading ? 'Sending Broadcast...' : 'Broadcast to All Devices'}

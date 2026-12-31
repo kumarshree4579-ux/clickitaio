@@ -12,15 +12,23 @@ export default function PageLoader() {
   const [progress, setProgress] = useState(0);
 
   useEffect(() => {
-    // When pathname changes, briefly show loader then hide page
-    setLoading(true);
-    setProgress(30);
-
+    const t0 = setTimeout(() => {
+      setLoading(true);
+      setProgress(30);
+    }, 0);
     const t1 = setTimeout(() => setProgress(70), 100);
     const t2 = setTimeout(() => setProgress(100), 300);
-    const t3 = setTimeout(() => { setLoading(false); setProgress(0); }, 500);
+    const t3 = setTimeout(() => {
+      setLoading(false);
+      setProgress(0);
+    }, 500);
 
-    return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
+    return () => {
+      clearTimeout(t0);
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(t3);
+    };
   }, [pathname]);
 
   if (!loading) return null;

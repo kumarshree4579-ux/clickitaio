@@ -12,7 +12,8 @@
     "migrate:product-search-index": "ts-node-dev --transpile-only src/migrateProductSearchIndex.ts"
   },
   "dependencies": {
-    "bcrypt": "^6.0.0",
+    / 
+    "bcrypt": "^6.0.0"?,
     "bcryptjs": "^2.4.3",
     "cloudinary": "^1.32.0",
     "cors": "^2.8.5",

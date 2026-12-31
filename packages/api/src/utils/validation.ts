@@ -6,6 +6,7 @@ import { Request, Response, NextFunction } from 'express';
 export const LoginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(6),
+  adminOnly: z.boolean().optional(),
 });
 
 export const OtpRequestSchema = z.object({
@@ -100,11 +101,20 @@ export const CategorySchema = z.object({
 });
 
 export const BrandSchema = z.object({
-  name: z.string().min(1).max(100),
-  slug: z.string().min(1).max(100),
+  name: z.string().trim().min(1).max(100),
+  slug: z.string().trim().min(1).max(100),
   logo: z.string().url().optional().or(z.literal('')),
   description: z.string().max(500).optional(),
   website: z.string().url().optional().or(z.literal('')),
+  isActive: z.boolean().default(true),
+});
+
+export const CmsPageSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  slug: z.string().trim().min(1).max(100).regex(/^[a-z0-9-]+$/, 'Slug can only contain lowercase letters, numbers, and hyphens'),
+  content: z.string().min(1),
+  metaTitle: z.string().max(200).optional(),
+  metaDescription: z.string().max(500).optional(),
   isActive: z.boolean().default(true),
 });
 
@@ -132,10 +142,11 @@ export const OrderSchema = z.object({
 export const OrderEditSchema = z.object({
   items: z.array(z.object({
     productId: z.string().regex(/^[0-9a-f]{24}$/i).transform(value => value.toLowerCase()),
+    variantSku: z.string().trim().max(100).optional(),
     qty: z.number().int().positive().max(999),
   })).min(1).max(100).refine(
-    items => new Set(items.map(item => item.productId)).size === items.length,
-    'An order can only contain one line per product',
+    items => new Set(items.map(item => `${item.productId}::${item.variantSku || ''}`)).size === items.length,
+    'An order can only contain one line per product option',
   ),
   address: z.object({
     name: z.string().trim().min(1).max(100),
@@ -159,14 +170,14 @@ export const ReviewSchema = z.object({
 });
 
 export const CouponSchema = z.object({
-  code: z.string().min(3).max(20).toUpperCase(),
+  code: z.string().trim().min(3).max(20).toUpperCase(),
   type: z.enum(['flat', 'percentage', 'free_shipping']),
   value: z.number().min(0),
   minOrderAmount: z.number().min(0).default(0),
-  maxDiscount: z.number().positive().optional(),
-  usageLimit: z.number().int().positive().optional(),
+  maxDiscount: z.number().positive().nullable().optional(),
+  usageLimit: z.number().int().positive().nullable().optional(),
   perCustomerLimit: z.number().int().positive().default(1),
-  expiresAt: z.string().datetime().optional(),
+  expiresAt: z.string().refine(v => !Number.isNaN(Date.parse(v)), 'Invalid expiration date').nullable().optional(),
   isActive: z.boolean().default(true),
   description: z.string().max(200).optional(),
 });

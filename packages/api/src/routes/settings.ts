@@ -48,7 +48,7 @@ const SettingsUpdateSchema = z.object({
     minFee: z.number().min(0),
     maxFee: z.number().min(0),
     applyBelowOrderAmount: z.number().min(0),
-    flatFeeAboveOrderAmount: z.number().min(0),
+    flatFeeAboveOrderAmount: z.number().min(0).optional(),
     flatFee: z.number().min(0),
     freeAboveOrderAmount: z.number().min(0),
   }).optional(),
@@ -170,7 +170,8 @@ router.post('/calculate-delivery-fee', async (req: Request, res: Response) => {
   }
 
   // Flat fee above threshold (but below free threshold)
-  if (amount >= ddp.flatFeeAboveOrderAmount) {
+  const flatFeeThreshold = ddp.applyBelowOrderAmount ?? ddp.flatFeeAboveOrderAmount;
+  if (amount >= flatFeeThreshold) {
     return res.json({ fee: ddp.flatFee, distanceKm: null, method: 'flat' });
   }
 
@@ -210,7 +211,13 @@ router.put('/', requireAuth, requireRole('super_admin'), async (req: Request, re
     'deliveryZones', 'topbarTabs', 'appTheme', 'orderAlertSound', 'orderAlertDuration', 'savedThemes',
     'distanceDeliveryPricing',
   ];
-  const safe = Object.fromEntries(Object.entries(parsed.data).filter(([k]) => ALLOWED.includes(k)));
+  const safe = Object.fromEntries(Object.entries(parsed.data).filter(([k]) => ALLOWED.includes(k))) as Record<string, unknown>;
+  if (safe.distanceDeliveryPricing && typeof safe.distanceDeliveryPricing === 'object') {
+    const ddp = safe.distanceDeliveryPricing as Record<string, unknown>;
+    if (ddp.applyBelowOrderAmount !== undefined && ddp.flatFeeAboveOrderAmount === undefined) {
+      ddp.flatFeeAboveOrderAmount = ddp.applyBelowOrderAmount;
+    }
+  }
   let s = await StoreSettings.findOne();
   if (!s) s = await StoreSettings.create(safe);
   else s.set(safe);

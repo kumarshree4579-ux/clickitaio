@@ -2,26 +2,46 @@
 import { useEffect, useState, Suspense } from 'react';
 import { showAlert, showConfirm } from '@ecom/shared/dialog';
 import { apiFetch } from '../../../lib/apiFetch';
+import { getStoredAdminUser, type AdminRole, type AdminUser } from '../../../lib/auth';
+
+interface StaffUser {
+  _id: string;
+  name?: string;
+  email: string;
+  mobile?: string;
+  role: AdminRole;
+  isActive: boolean;
+  createdAt: string;
+}
 
 function UsersContent() {
-  const [users, setUsers] = useState<any[]>([]);
+  const [users, setUsers] = useState<StaffUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
-  const [editing, setEditing] = useState<any>(null);
-  
-  const [form, setForm] = useState({ name: '', email: '', mobile: '', role: 'order_manager', password: '', isActive: true });
+  const [editing, setEditing] = useState<StaffUser | null>(null);
+  const [currentUser, setCurrentUser] = useState<AdminUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+
+  const [form, setForm] = useState({
+    name: '',
+    email: '',
+    mobile: '',
+    role: 'order_manager' as AdminRole,
+    password: '',
+    isActive: true,
+  });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const currentUser = typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('user') || '{}') : {};
   const isSuperAdmin = currentUser?.role === 'super_admin';
 
-  async function load() {
+  async function loadStaff() {
     setLoading(true);
     try {
       const res = await apiFetch('/users/staff');
       if (res.ok) {
-        setUsers(await res.json());
+        const data = (await res.json()) as StaffUser[];
+        setUsers(Array.isArray(data) ? data : []);
       }
     } catch (e) {
       console.error(e);
@@ -31,9 +51,18 @@ function UsersContent() {
   }
 
   useEffect(() => {
-    if (isSuperAdmin) load();
-    else setLoading(false);
-  }, [isSuperAdmin]);
+    const stored = getStoredAdminUser();
+    const timer = window.setTimeout(() => {
+      setCurrentUser(stored);
+      setAuthChecked(true);
+      if (stored?.role === 'super_admin') {
+        void loadStaff();
+      } else {
+        setLoading(false);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   async function save() {
     setError('');
@@ -46,28 +75,38 @@ function UsersContent() {
       const res = await apiFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form)
+        body: JSON.stringify({
+          ...form,
+          email: form.email.trim().toLowerCase(),
+          mobile: form.mobile.trim() || undefined,
+        }),
       });
-      const data = await res.json();
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(data.error || 'Failed to save');
-      
+
       setShowModal(false);
-      load();
-    } catch (e: any) {
-      setError(e.message);
+      await loadStaff();
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Failed to save');
     } finally {
       setSaving(false);
     }
   }
 
   async function remove(id: string) {
-    if (!await showConfirm('Remove this user?', 'Remove user?')) return;
+    if (!(await showConfirm('Remove this user?', 'Remove user?'))) return;
     try {
-      await apiFetch(`/users/staff/${id}`, { method: 'DELETE' });
-      load();
-    } catch {
-      void showAlert('Failed to delete user', 'Could not delete user');
+      const res = await apiFetch(`/users/staff/${id}`, { method: 'DELETE' });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error || 'Failed to delete user');
+      await loadStaff();
+    } catch (e: unknown) {
+      void showAlert(e instanceof Error ? e.message : 'Failed to delete user', 'Could not delete user');
     }
+  }
+
+  if (!authChecked) {
+    return <div className="p-8 text-center text-gray-500 font-bold">Loading...</div>;
   }
 
   if (!isSuperAdmin) {
@@ -80,6 +119,8 @@ function UsersContent() {
     );
   }
 
+  const currentUserId = currentUser?.id || currentUser?._id;
+
   return (
     <div className="h-full flex flex-col relative">
       <div className="flex items-center justify-between mb-6 shrink-0">
@@ -87,9 +128,16 @@ function UsersContent() {
           <h1 className="text-2xl font-bold text-gray-900">User Management</h1>
           <p className="text-sm text-gray-500 mt-1">Manage staff access and roles</p>
         </div>
-        <button onClick={() => { setEditing(null); setForm({ name: '', email: '', mobile: '', role: 'order_manager', password: '', isActive: true }); setShowModal(true); }}
-          className="bg-indigo-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold hover:bg-indigo-700 transition-colors shadow-sm flex items-center gap-2">
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4"/></svg>
+        <button
+          onClick={() => {
+            setEditing(null);
+            setError('');
+            setForm({ name: '', email: '', mobile: '', role: 'order_manager', password: '', isActive: true });
+            setShowModal(true);
+          }}
+          className="bg-indigo-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold hover:bg-indigo-700 transition-colors shadow-sm flex items-center gap-2"
+        >
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" /></svg>
           Add Staff
         </button>
       </div>
@@ -137,12 +185,22 @@ function UsersContent() {
                   </td>
                   <td className="px-6 py-4 text-right">
                     <div className="flex items-center justify-end gap-2">
-                      <button onClick={() => { setEditing(u); setForm({ name: u.name||'', email: u.email, mobile: u.mobile||'', role: u.role, password: '', isActive: u.isActive }); setShowModal(true); }}
-                        className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors">
+                      <button
+                        onClick={() => {
+                          setEditing(u);
+                          setError('');
+                          setForm({ name: u.name || '', email: u.email, mobile: u.mobile || '', role: u.role, password: '', isActive: u.isActive });
+                          setShowModal(true);
+                        }}
+                        className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+                      >
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                       </button>
-                      <button onClick={() => remove(u._id)} disabled={u._id === currentUser._id}
-                        className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-30">
+                      <button
+                        onClick={() => void remove(u._id)}
+                        disabled={u._id === currentUserId}
+                        className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-30"
+                      >
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
                       </button>
                     </div>
@@ -169,42 +227,42 @@ function UsersContent() {
             </div>
             <div className="p-6 space-y-4">
               {error && <div className="bg-red-50 text-red-600 p-3 rounded-xl text-sm font-semibold border border-red-100">{error}</div>}
-              
+
               <div className="space-y-3">
                 <div>
                   <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1">Name</label>
-                  <input value={form.name} onChange={e => setForm({...form, name: e.target.value})} className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all bg-gray-50 focus:bg-white" placeholder="John Doe" />
+                  <input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all bg-gray-50 focus:bg-white" placeholder="John Doe" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1">Email</label>
-                  <input type="email" value={form.email} onChange={e => setForm({...form, email: e.target.value})} className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all bg-gray-50 focus:bg-white" placeholder="john@example.com" />
+                  <input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all bg-gray-50 focus:bg-white" placeholder="john@example.com" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1">Mobile</label>
-                  <input value={form.mobile} onChange={e => setForm({...form, mobile: e.target.value})} className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all bg-gray-50 focus:bg-white" placeholder="Optional" />
+                  <input value={form.mobile} onChange={e => setForm({ ...form, mobile: e.target.value })} className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all bg-gray-50 focus:bg-white" placeholder="Optional" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1">Role</label>
-                  <select value={form.role} onChange={e => setForm({...form, role: e.target.value})} className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all bg-gray-50 focus:bg-white">
+                  <select value={form.role} onChange={e => setForm({ ...form, role: e.target.value as AdminRole })} className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all bg-gray-50 focus:bg-white">
                     <option value="super_admin">Super Admin (All Access)</option>
-                    <option value="order_manager">Order Manager (Orders & Customers)</option>
+                    <option value="order_manager">Order Manager (Orders &amp; Customers)</option>
                     <option value="inventory_staff">Inventory Staff (Products only)</option>
                   </select>
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1">Password</label>
-                  <input type="password" value={form.password} onChange={e => setForm({...form, password: e.target.value})} className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all bg-gray-50 focus:bg-white" placeholder={editing ? "Leave blank to keep current" : "Required"} />
+                  <input type="password" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all bg-gray-50 focus:bg-white" placeholder={editing ? 'Leave blank to keep current' : 'Required'} />
                 </div>
-                {editing && editing._id !== currentUser._id && (
+                {editing && editing._id !== currentUserId && (
                   <label className="flex items-center gap-2 cursor-pointer mt-2 bg-gray-50 p-3 rounded-xl border border-gray-200">
-                    <input type="checkbox" checked={form.isActive} onChange={e => setForm({...form, isActive: e.target.checked})} className="w-4 h-4 accent-indigo-600" />
+                    <input type="checkbox" checked={form.isActive} onChange={e => setForm({ ...form, isActive: e.target.checked })} className="w-4 h-4 accent-indigo-600" />
                     <span className="text-sm font-bold text-gray-700">Account Active</span>
                   </label>
                 )}
               </div>
 
               <div className="pt-4 border-t border-gray-100 flex gap-3">
-                <button onClick={save} disabled={saving} className="flex-1 bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 transition-colors shadow-sm disabled:opacity-50">
+                <button onClick={() => void save()} disabled={saving} className="flex-1 bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 transition-colors shadow-sm disabled:opacity-50">
                   {saving ? 'Saving...' : 'Save User'}
                 </button>
                 <button onClick={() => setShowModal(false)} className="px-6 bg-white border border-gray-200 text-gray-700 py-3 rounded-xl font-bold hover:bg-gray-50 transition-colors shadow-sm">

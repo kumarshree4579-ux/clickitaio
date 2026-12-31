@@ -2,10 +2,13 @@
 
 import { useEffect } from 'react';
 import { enableWebPushForCurrentDevice, isWebPushSupported } from '../../lib/webPush';
+import { getStoredAdminUser } from '../../lib/auth';
 
 export default function WebPushEnrollmentOnLoad() {
   useEffect(() => {
-    if (!localStorage.getItem('token') || !isWebPushSupported()) return;
+    const user = getStoredAdminUser();
+    if (!localStorage.getItem('token') || !user || !['super_admin', 'order_manager'].includes(user.role)) return;
+    if (!isWebPushSupported()) return;
 
     const attemptKey = 'clickit:web-push-onload-attempted';
     if (sessionStorage.getItem(attemptKey)) return;

@@ -4,7 +4,7 @@ import { Category } from '../models/category';
 import { Product } from '../models/product';
 import { CategoryProductOrder } from '../models/categoryProductOrder';
 import { SearchEvent } from '../models/searchEvent';
-import { requireAuth, requireRole, AuthedRequest } from '../middleware/auth';
+import { requireAuth, requireRole, optionalAuth, AuthedRequest } from '../middleware/auth';
 import { validate, ProductSchema } from '../utils/validation';
 import { findTypoSuggestion, getSearchSignatures, getTrackableSearchQuery, normalizeSearchText } from '../utils/productSearch';
 
@@ -188,9 +188,12 @@ router.get('/suggest', async (req: Request, res: Response) => {
   }
 });
 
-router.get('/:id', async (req: Request, res: Response) => {
+router.get('/:id', optionalAuth, async (req: AuthedRequest, res: Response) => {
   const product = await Product.findById(req.params.id).populate('category subCategory brand');
-  if (!product || product.status !== 'active') return res.status(404).json({ error: 'Not found' });
+  const isCatalogStaff = Boolean(req.user && ['super_admin', 'inventory_staff'].includes(req.user.role));
+  if (!product || (!isCatalogStaff && product.status !== 'active')) {
+    return res.status(404).json({ error: 'Not found' });
+  }
   return res.json(product);
 });
 
@@ -204,21 +207,31 @@ router.post('/', requireAuth, requireRole('super_admin', 'inventory_staff'), val
 });
 
 router.put('/:id', requireAuth, requireRole('super_admin', 'inventory_staff'), async (req: AuthedRequest, res: Response) => {
-  // Validate only the keys the client actually sent — never let Zod defaults
-  // (e.g. images: [], tags: []) overwrite existing data on a partial update.
-  const sentKeys = Object.keys(req.body);
-  const partialResult = ProductSchema.partial().safeParse(req.body);
-  if (!partialResult.success) {
-    const details = partialResult.error.issues.map((e: any) => ({ field: e.path.join('.'), message: e.message }));
-    return res.status(400).json({ error: details[0] ? `${details[0].field}: ${details[0].message}` : 'Validation failed', details });
+  try {
+    // Validate only the keys the client actually sent — never let Zod defaults
+    // (e.g. images: [], tags: []) overwrite existing data on a partial update.
+    const sentKeys = Object.keys(req.body);
+    const partialResult = ProductSchema.partial().safeParse(req.body);
+    if (!partialResult.success) {
+      const details = partialResult.error.issues.map((e: any) => ({ field: e.path.join('.'), message: e.message }));
+      return res.status(400).json({ error: details[0] ? `${details[0].field}: ${details[0].message}` : 'Validation failed', details });
+    }
+    const patch: Record<string, unknown> = {};
+    for (const key of sentKeys) {
+      if (key in partialResult.data) patch[key] = (partialResult.data as any)[key];
+    }
+    const product = await Product.findByIdAndUpdate(req.params.id, { $set: patch }, { new: true, runValidators: true });
+    if (!product) return res.status(404).json({ error: 'Not found' });
+    return res.json(product);
+  } catch (err: unknown) {
+    if (typeof err === 'object' && err !== null && 'code' in err && (err as { code?: number }).code === 11000) {
+      return res.status(409).json({ error: 'A product with this SKU or slug already exists.' });
+    }
+    if (err instanceof Error && err.name === 'CastError') {
+      return res.status(400).json({ error: 'Invalid product ID.' });
+    }
+    return res.status(400).json({ error: err instanceof Error ? err.message : 'Could not update product.' });
   }
-  const patch: Record<string, unknown> = {};
-  for (const key of sentKeys) {
-    if (key in partialResult.data) patch[key] = (partialResult.data as any)[key];
-  }
-  const product = await Product.findByIdAndUpdate(req.params.id, { $set: patch }, { new: true });
-  if (!product) return res.status(404).json({ error: 'Not found' });
-  return res.json(product);
 });
 
 router.delete('/:id', requireAuth, requireRole('super_admin'), async (req: AuthedRequest, res: Response) => {

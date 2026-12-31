@@ -1,7 +1,16 @@
 'use client';
 import { useState } from 'react';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import API from '../../lib/api';
+import { clearAdminSession, isAdminRole, setAdminSessionCookies, type AdminUser } from '../../lib/auth';
+
+interface LoginResponse {
+  accessToken?: string;
+  refreshToken?: string;
+  user?: AdminUser;
+  error?: string;
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -13,13 +22,14 @@ export default function LoginPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setLoading(true); setError('');
+    setLoading(true);
+    setError('');
     let res: Response;
     try {
       res = await fetch(`${API}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, adminOnly: true }),
       });
     } catch (requestError) {
       console.error('Admin login request failed:', requestError);
@@ -28,9 +38,9 @@ export default function LoginPage() {
       return;
     }
 
-    let data: any;
+    let data: LoginResponse;
     try {
-      data = await res.json();
+      data = (await res.json()) as LoginResponse;
     } catch (parseError) {
       console.error('Admin login returned an invalid response:', parseError);
       setError(`The admin API returned an invalid response (HTTP ${res.status}).`);
@@ -44,8 +54,15 @@ export default function LoginPage() {
       return;
     }
 
-    if (typeof data.accessToken !== 'string' || typeof data.refreshToken !== 'string') {
+    if (typeof data.accessToken !== 'string' || typeof data.refreshToken !== 'string' || !data.user) {
       setError(`The admin API returned an unexpected response (HTTP ${res.status}).`);
+      setLoading(false);
+      return;
+    }
+
+    if (!isAdminRole(data.user.role)) {
+      clearAdminSession();
+      setError('This account does not have permission to access the admin panel.');
       setLoading(false);
       return;
     }
@@ -53,8 +70,7 @@ export default function LoginPage() {
     localStorage.setItem('token', data.accessToken);
     localStorage.setItem('refreshToken', data.refreshToken);
     localStorage.setItem('user', JSON.stringify(data.user));
-    document.cookie = `token=${data.accessToken}; path=/; SameSite=Strict; max-age=604800`;
-    document.cookie = `refreshToken=${data.refreshToken}; path=/; SameSite=Strict; max-age=604800`;
+    setAdminSessionCookies(data.accessToken, data.refreshToken);
     setLoading(false);
     router.push('/dashboard');
   }
@@ -66,7 +82,7 @@ export default function LoginPage() {
         <div className="absolute inset-0 bg-gradient-to-br from-emerald-900/40 to-green-900/40" />
         <div className="relative z-10 text-center">
           <div className="w-20 h-20 rounded-2xl bg-white flex items-center justify-center mx-auto mb-6 shadow-2xl overflow-hidden">
-            <img src="/unnamed.webp" alt="Clickit" className="w-full h-full object-contain" />
+            <Image src="/unnamed.webp" alt="Clickit" width={80} height={80} className="w-full h-full object-contain" priority />
           </div>
           <h1 className="text-3xl font-bold text-white mb-3">Clickit Admin</h1>
           <p className="text-slate-400 text-lg max-w-xs">Manage your store, products, orders and more from one place.</p>
@@ -86,7 +102,7 @@ export default function LoginPage() {
         <div className="w-full max-w-sm">
           <div className="lg:hidden flex items-center gap-3 mb-8">
             <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center overflow-hidden">
-              <img src="/unnamed.webp" alt="Clickit" className="w-full h-full object-contain" />
+              <Image src="/unnamed.webp" alt="Clickit" width={40} height={40} className="w-full h-full object-contain" />
             </div>
             <span className="font-bold text-xl text-slate-900">Clickit Admin</span>
           </div>

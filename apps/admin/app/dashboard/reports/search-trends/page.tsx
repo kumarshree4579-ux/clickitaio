@@ -1,9 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
-import API from '../../../../lib/api';
+import { apiFetch } from '../../../../lib/apiFetch';
 import ReportPeriodSelector from '../../../../components/ReportPeriodSelector';
-
-const token = () => localStorage.getItem('token');
 
 interface SearchReportRow {
   _id: string;
@@ -28,12 +26,10 @@ export default function SearchTrendsPage() {
 
   useEffect(() => {
     let active = true;
-    fetch(`${API}/reports/searches?days=${days}&limit=50`, {
-      headers: { Authorization: `Bearer ${token()}` },
-    })
+    void apiFetch(`/reports/searches?days=${days}&limit=50`)
       .then(async response => {
         if (!response.ok) throw new Error('Failed to load search trends');
-        return response.json();
+        return (await response.json()) as SearchReport;
       })
       .then(data => {
         if (active) {
@@ -50,7 +46,9 @@ export default function SearchTrendsPage() {
         }
       });
 
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [days]);
 
   function changePeriod(period: number) {
@@ -113,7 +111,7 @@ export default function SearchTrendsPage() {
                         <td className="px-4 py-3 text-right text-gray-600">{row.searches}</td>
                         <td className="px-4 py-3 text-right text-rose-600">{row.noResultSearches || 0}</td>
                         <td className="whitespace-nowrap px-4 py-3 text-right text-xs text-gray-500">
-                          {new Date(row.lastSearched).toLocaleDateString()}
+                          {new Date(row.lastSearched).toLocaleDateString('en-IN')}
                         </td>
                       </tr>
                     ))}
@@ -144,7 +142,7 @@ export default function SearchTrendsPage() {
                         <td className="max-w-48 truncate px-4 py-3 font-medium text-gray-800" title={row.query}>{row.query}</td>
                         <td className="px-4 py-3 text-right text-rose-600">{row.searches}</td>
                         <td className="whitespace-nowrap px-4 py-3 text-right text-xs text-gray-500">
-                          {new Date(row.lastSearched).toLocaleDateString()}
+                          {new Date(row.lastSearched).toLocaleDateString('en-IN')}
                         </td>
                       </tr>
                     ))}

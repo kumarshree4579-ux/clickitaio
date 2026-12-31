@@ -1,6 +1,8 @@
 import { Router, Response } from 'express';
 import { Order } from '../models/order';
 import { Product } from '../models/product';
+import { Category } from '../models/category';
+import { Brand } from '../models/brand';
 import { User } from '../models/user';
 import { SearchEvent } from '../models/searchEvent';
 import { requireAuth, requireRole } from '../middleware/auth';
@@ -27,7 +29,7 @@ router.get('/summary', requireAuth, requireRole('super_admin', 'order_manager'),
     Order.countDocuments(),
     Order.countDocuments({ status: { $nin: ['cancelled', 'completed', 'delivered', 'refunded', 'returned', 'abandoned'] } }),
     Order.countDocuments({ status: 'pending' }),
-    Order.countDocuments({ status: 'delivered' }),
+    Order.countDocuments({ status: { $in: ['delivered', 'completed'] } }),
     Order.countDocuments({ status: 'cancelled' }),
     Product.countDocuments({ status: 'active' }),
     Product.countDocuments({ stock: 0 }),
@@ -77,8 +79,26 @@ router.get('/top-products', requireAuth, requireRole('super_admin', 'order_manag
   return res.json(data);
 });
 
+// GET /reports/catalog-summary — inventory_staff & super_admin
+router.get('/catalog-summary', requireAuth, requireRole('super_admin', 'inventory_staff'), async (_req, res: Response) => {
+  const [totalProducts, inactiveProducts, outOfStock, lowStock, totalCategories, totalBrands] = await Promise.all([
+    Product.countDocuments({ status: 'active' }),
+    Product.countDocuments({ status: { $ne: 'active' } }),
+    Product.countDocuments({ stock: 0 }),
+    Product.countDocuments({ $expr: { $and: [{ $gt: ['$minStock', 0] }, { $lte: ['$stock', '$minStock'] }] } }),
+    Category.countDocuments(),
+    Brand.countDocuments({ isActive: true }),
+  ]);
+
+  return res.json({
+    products: { total: totalProducts, inactive: inactiveProducts, outOfStock, lowStock },
+    categories: totalCategories,
+    brands: totalBrands,
+  });
+});
+
 // GET /reports/low-stock-products?limit=10
-router.get('/low-stock-products', requireAuth, requireRole('super_admin', 'order_manager'), async (req, res: Response) => {
+router.get('/low-stock-products', requireAuth, requireRole('super_admin', 'order_manager', 'inventory_staff'), async (req, res: Response) => {
   const limit = parseInt((req.query.limit as string) || '10');
 
   const data = await Product.find({

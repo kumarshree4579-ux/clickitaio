@@ -1,47 +1,61 @@
 import { showAlert } from '@ecom/shared/dialog';
 
-export function exportToCSV(filename: string, data: any[]) {
+function sanitizeCsvFormulaCell(text: string): string {
+  // Neutralize spreadsheet formula prefixes (=, +, -, @, tab, CR)
+  return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+}
+
+export function exportToCSV<T extends object>(filename: string, data: T[]) {
   if (!data || !data.length) {
     void showAlert('No data to export', 'Nothing to export');
     return;
   }
 
   // Flatten nested objects (like category.name)
-  const flattenedData = data.map(item => {
-    const flat: any = {};
-    for (const key in item) {
-      if (typeof item[key] === 'object' && item[key] !== null && !Array.isArray(item[key])) {
-        for (const subKey in item[key]) {
-          flat[`${key}.${subKey}`] = item[key][subKey];
+  const flattenedData: Record<string, unknown>[] = data.map(item => {
+    const flat: Record<string, unknown> = {};
+    const record = item as Record<string, unknown>;
+    for (const key of Object.keys(record)) {
+      const value = record[key];
+      if (typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Date)) {
+        const subRecord = value as Record<string, unknown>;
+        for (const subKey of Object.keys(subRecord)) {
+          flat[`${key}.${subKey}`] = subRecord[subKey];
         }
       } else {
-        flat[key] = item[key];
+        flat[key] = value;
       }
     }
     return flat;
   });
 
-  // Get all unique keys
   const keys = Array.from(new Set(flattenedData.flatMap(d => Object.keys(d))));
 
   const csvContent = [
-    keys.join(','), // Header row
+    keys.map(k => {
+      const safeHeader = sanitizeCsvFormulaCell(k).replace(/"/g, '""');
+      return /("|,|\n|\r)/.test(safeHeader) ? `"${safeHeader}"` : safeHeader;
+    }).join(','),
     ...flattenedData.map(row =>
-      keys.map(k => {
-        let val = row[k];
-        if (val === null || val === undefined) val = '';
-        else if (Array.isArray(val)) val = val.map(v => typeof v === 'object' ? JSON.stringify(v) : String(v)).join('; ');
-        else if (typeof val === 'object') val = JSON.stringify(val);
-        
-        // Escape quotes
-        const str = String(val).replace(/"/g, '""');
-        // Wrap in quotes if contains comma, newline or quotes
-        if (str.search(/("|,|\n)/g) >= 0) {
-          return `"${str}"`;
-        }
-        return str;
-      }).join(',')
-    )
+      keys
+        .map(k => {
+          const val = row[k];
+          let formatted: string;
+          if (val === null || val === undefined) formatted = '';
+          else if (val instanceof Date) formatted = val.toISOString();
+          else if (Array.isArray(val)) {
+            formatted = val.map(v => (typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v))).join('; ');
+          } else if (typeof val === 'object') formatted = JSON.stringify(val);
+          else formatted = String(val);
+
+          const safe = sanitizeCsvFormulaCell(formatted).replace(/"/g, '""');
+          if (/("|,|\n|\r)/.test(safe)) {
+            return `"${safe}"`;
+          }
+          return safe;
+        })
+        .join(','),
+    ),
   ].join('\n');
 
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -52,4 +66,5 @@ export function exportToCSV(filename: string, data: any[]) {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 }

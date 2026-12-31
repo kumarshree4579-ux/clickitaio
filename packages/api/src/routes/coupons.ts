@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { Coupon } from '../models/coupon';
 import { Order } from '../models/order';
 import { requireAuth, requireRole, AuthedRequest } from '../middleware/auth';
+import { validate, CouponSchema } from '../utils/validation';
 
 const router = Router();
 
@@ -45,19 +46,58 @@ router.get('/', requireAuth, requireRole('super_admin'), async (_req, res: Respo
   return res.json(coupons);
 });
 
-router.post('/', requireAuth, requireRole('super_admin'), async (req: Request, res: Response) => {
+router.post('/', requireAuth, requireRole('super_admin'), validate(CouponSchema), async (req: Request, res: Response) => {
   try {
-    const coupon = await Coupon.create({ ...req.body, code: req.body.code?.toUpperCase() });
+    const data = {
+      ...req.body,
+      code: req.body.code.toUpperCase(),
+      maxDiscount: req.body.maxDiscount ?? undefined,
+      usageLimit: req.body.usageLimit ?? undefined,
+      expiresAt: req.body.expiresAt ? new Date(req.body.expiresAt) : undefined,
+    };
+    const coupon = await Coupon.create(data);
     return res.status(201).json(coupon);
-  } catch (err: any) {
-    return res.status(400).json({ error: err.message });
+  } catch (err: unknown) {
+    if (typeof err === 'object' && err !== null && 'code' in err && (err as { code?: number }).code === 11000) {
+      return res.status(409).json({ error: 'A coupon with this code already exists.' });
+    }
+    return res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to create coupon' });
   }
 });
 
-router.put('/:id', requireAuth, requireRole('super_admin'), async (req: Request, res: Response) => {
-  const coupon = await Coupon.findByIdAndUpdate(req.params.id, req.body, { new: true });
-  if (!coupon) return res.status(404).json({ error: 'Not found' });
-  return res.json(coupon);
+router.put('/:id', requireAuth, requireRole('super_admin'), validate(CouponSchema.partial()), async (req: Request, res: Response) => {
+  try {
+    const update: Record<string, unknown> = { ...req.body };
+    if (typeof req.body.code === 'string') update.code = req.body.code.toUpperCase();
+    const unset: Record<string, 1> = {};
+    if (req.body.maxDiscount === null) {
+      delete update.maxDiscount;
+      unset.maxDiscount = 1;
+    }
+    if (req.body.usageLimit === null) {
+      delete update.usageLimit;
+      unset.usageLimit = 1;
+    }
+    if (req.body.expiresAt === null) {
+      delete update.expiresAt;
+      unset.expiresAt = 1;
+    } else if (typeof req.body.expiresAt === 'string') {
+      update.expiresAt = new Date(req.body.expiresAt);
+    }
+
+    const coupon = await Coupon.findByIdAndUpdate(
+      req.params.id,
+      { $set: update, ...(Object.keys(unset).length ? { $unset: unset } : {}) },
+      { new: true, runValidators: true },
+    );
+    if (!coupon) return res.status(404).json({ error: 'Not found' });
+    return res.json(coupon);
+  } catch (err: unknown) {
+    if (typeof err === 'object' && err !== null && 'code' in err && (err as { code?: number }).code === 11000) {
+      return res.status(409).json({ error: 'A coupon with this code already exists.' });
+    }
+    return res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to update coupon' });
+  }
 });
 
 router.delete('/:id', requireAuth, requireRole('super_admin'), async (req: Request, res: Response) => {

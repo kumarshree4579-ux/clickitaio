@@ -117,8 +117,8 @@ export async function sendNewOrderPush(order: { _id: unknown; orderNumber: strin
         body: messageBody,
         sound: silent ? null : 'default' as const,
         priority: 'high' as const,
-        channelId: 'default',
-        data: { type: 'new_order', orderId: String(order._id), url: '/dashboard/orders' },
+        channelId: 'admin-orders',
+        data: { type: 'new_order', orderId: String(order._id), url: `/dashboard/orders?newOrderId=${encodeURIComponent(String(order._id))}` },
       }));
 
     for (const chunk of expo.chunkPushNotifications(messages)) {

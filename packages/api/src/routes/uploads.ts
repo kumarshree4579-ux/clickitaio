@@ -2,7 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import crypto from 'crypto';
 import { uploadBufferToCloudinary, deleteFromCloudinary } from '../utils/cloudinary';
-import { requireAuth, AuthedRequest, requireAdmin } from '../middleware/auth';
+import { requireAuth, AuthedRequest, requireAdmin, requireRole } from '../middleware/auth';
 import { Media } from '../models/media';
 import { Product } from '../models/product';
 
@@ -15,14 +15,18 @@ const ALLOWED_FOLDERS: Record<string, string> = {
   categories: 'ecom/categories',
   brands: 'ecom/brands',
   media: 'ecom/media',
+  settings: 'ecom/settings',
 };
 
 // ─── Single file upload (existing) ───
-router.post('/', requireAuth, requireAdmin, upload.single('file'), async (req: AuthedRequest, res) => {
+router.post('/', requireAuth, requireRole('super_admin', 'inventory_staff'), upload.single('file'), async (req: AuthedRequest, res) => {
   try {
     const file = req.file;
     if (!file) return res.status(400).json({ error: 'File is required' });
     const folderKey = (req.query.folder as string) || 'products';
+    if (folderKey === 'settings' && req.user?.role !== 'super_admin') {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
     const folder = ALLOWED_FOLDERS[folderKey] || 'ecom/products';
     const result = await uploadBufferToCloudinary(file.buffer, folder);
     return res.json({ success: true, url: result.url, public_id: result.public_id });
@@ -35,7 +39,7 @@ router.post('/', requireAuth, requireAdmin, upload.single('file'), async (req: A
 // ─── Bulk file upload (new) ───
 // Accepts up to 20 files per request (browser sends multiple batches)
 // Files arrive already processed (WebP, metadata stripped) from client-side
-router.post('/bulk', requireAuth, requireAdmin, upload.array('files', 20), async (req: AuthedRequest, res) => {
+router.post('/bulk', requireAuth, requireRole('super_admin', 'inventory_staff'), upload.array('files', 20), async (req: AuthedRequest, res) => {
   try {
     const files = req.files as Express.Multer.File[];
     if (!files || files.length === 0) return res.status(400).json({ error: 'No files provided' });

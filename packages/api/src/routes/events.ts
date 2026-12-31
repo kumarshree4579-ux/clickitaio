@@ -6,6 +6,14 @@ const router = Router();
 
 // Endpoint for clients to connect to the SSE stream
 router.get('/stream', optionalAuth, (req: AuthedRequest, res: Response) => {
+  const providedToken = Boolean(
+    req.headers.authorization?.startsWith('Bearer ') ||
+    (typeof req.query.token === 'string' && req.query.token.length > 0),
+  );
+  if (providedToken && !req.user) {
+    return res.status(401).json({ error: 'Invalid token' });
+  }
+
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');

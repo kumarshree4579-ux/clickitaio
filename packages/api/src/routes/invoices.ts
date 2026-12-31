@@ -18,8 +18,9 @@ router.get('/:orderId', async (req: Request, res: Response) => {
     const order = await Order.findById(req.params.orderId).populate('customer', 'name email');
     if (!order) return res.status(404).json({ error: 'Order not found' });
 
-    const customer = order.customer as any;
-    if (!['super_admin', 'order_manager'].includes(user.role) && customer._id.toString() !== payload.sub) {
+    const customer = order.customer as { _id?: { toString(): string }; name?: string; email?: string } | null;
+    const customerId = customer?._id?.toString() ?? String(order.customer ?? '');
+    if (!['super_admin', 'order_manager'].includes(user.role) && customerId !== payload.sub) {
       return res.status(403).json({ error: 'Forbidden' });
     }
 
@@ -37,7 +38,7 @@ router.get('/:orderId', async (req: Request, res: Response) => {
 <html>
 <head>
   <meta charset="utf-8"/>
-  <title>Invoice - ${order.orderNumber}</title>
+  <title>Invoice - ${escapeHtml(order.orderNumber)}</title>
   <style>
     body { font-family: Arial, sans-serif; color: #333; max-width: 800px; margin: 0 auto; padding: 40px 20px; }
     .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 40px; }
@@ -73,8 +74,8 @@ router.get('/:orderId', async (req: Request, res: Response) => {
   <div class="meta">
     <div class="meta-box">
       <h3>Bill To</h3>
-      <p><strong>${escapeHtml(customer.name || customer.email)}</strong></p>
-      <p>${escapeHtml(customer.email)}</p>
+      <p><strong>${escapeHtml(customer?.name || customer?.email || order.address.name || 'Customer')}</strong></p>
+      ${customer?.email ? `<p>${escapeHtml(customer.email)}</p>` : ''}
     </div>
     <div class="meta-box">
       <h3>Ship To</h3>
@@ -105,7 +106,7 @@ router.get('/:orderId', async (req: Request, res: Response) => {
   </table>
 
   <div style="margin-top:40px;padding-top:20px;border-top:1px solid #eee;font-size:12px;color:#9ca3af;text-align:center">
-    Payment: ${order.paymentMethod.toUpperCase()} · Thank you for shopping with us!
+    Payment: ${escapeHtml(order.paymentMethod.toUpperCase())} · Thank you for shopping with us!
   </div>
   <script>window.onload = () => window.print();</script>
 </body>

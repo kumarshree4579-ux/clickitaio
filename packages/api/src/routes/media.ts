@@ -2,7 +2,7 @@ import { Router, Response } from 'express';
 import { Media } from '../models/media';
 import { Product } from '../models/product';
 import { deleteFromCloudinary } from '../utils/cloudinary';
-import { requireAuth, requireAdmin, AuthedRequest } from '../middleware/auth';
+import { requireAuth, requireAdmin, requireRole, AuthedRequest } from '../middleware/auth';
 
 const router = Router();
 
@@ -28,30 +28,64 @@ function applyLinkFilter<T extends { url: string; linkCount: number }>(items: T[
 }
 
 // ─── GET /media — paginated list with filters ───
-router.get('/', requireAuth, requireAdmin, async (req: AuthedRequest, res: Response) => {
+router.get('/', requireAuth, requireRole('super_admin', 'inventory_staff'), async (req: AuthedRequest, res: Response) => {
   try {
-    const { page = '1', limit = '40', filter = 'all', q = '' } = req.query as any;
-    const skip = (parseInt(page) - 1) * parseInt(limit);
-    const lim = parseInt(limit);
+    const page = Math.max(1, Number.parseInt(String(req.query.page || '1'), 10) || 1);
+    const lim = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit || '40'), 10) || 40));
+    const filter = String(req.query.filter || 'all');
+    const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    const skip = (page - 1) * lim;
 
-    const query: any = {};
-    if (q) query.originalName = { $regex: q, $options: 'i' };
+    const matchStage: Record<string, unknown> = {};
+    if (q) {
+      const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      matchStage.originalName = { $regex: escaped, $options: 'i' };
+    }
 
-    const [items, total] = await Promise.all([
-      Media.find(query).sort({ createdAt: -1 }).skip(skip).limit(lim).lean(),
-      Media.countDocuments(query),
+    if (filter === 'all') {
+      const [items, total] = await Promise.all([
+        Media.find(matchStage).sort({ createdAt: -1 }).skip(skip).limit(lim).lean(),
+        Media.countDocuments(matchStage),
+      ]);
+      const urlCountMap = await buildUrlCountMap(items.map(m => m.url));
+      const enriched = items.map(m => ({ ...m, linkCount: urlCountMap[m.url] || 0 }));
+      return res.json({ items: enriched, total, page, limit: lim });
+    }
+
+    const linkFilterMatch =
+      filter === 'unlinked'
+        ? { linkCount: 0 }
+        : filter === 'linked'
+          ? { linkCount: { $gt: 0 } }
+          : filter === 'multi'
+            ? { linkCount: { $gt: 1 } }
+            : {};
+
+    const [aggregated] = await Media.aggregate([
+      ...(Object.keys(matchStage).length ? [{ $match: matchStage }] : []),
+      { $sort: { createdAt: -1 as const } },
+      {
+        $lookup: {
+          from: 'products',
+          localField: 'url',
+          foreignField: 'images.url',
+          as: 'linkedProducts',
+        },
+      },
+      { $addFields: { linkCount: { $size: '$linkedProducts' } } },
+      { $project: { linkedProducts: 0 } },
+      ...(Object.keys(linkFilterMatch).length ? [{ $match: linkFilterMatch }] : []),
+      {
+        $facet: {
+          items: [{ $skip: skip }, { $limit: lim }],
+          meta: [{ $count: 'total' }],
+        },
+      },
     ]);
 
-    const urlCountMap = await buildUrlCountMap(items.map(m => m.url));
-    const enriched = items.map(m => ({ ...m, linkCount: urlCountMap[m.url] || 0 }));
-    const filtered = filter === 'all' ? enriched : applyLinkFilter(enriched, filter);
-
-    return res.json({
-      items: filtered,
-      total: filter === 'all' ? total : filtered.length,
-      page: parseInt(page),
-      limit: lim,
-    });
+    const items = aggregated?.items || [];
+    const total = aggregated?.meta?.[0]?.total || 0;
+    return res.json({ items, total, page, limit: lim });
   } catch (err) {
     console.error('media list error', err);
     return res.status(500).json({ error: 'Failed to fetch media' });
@@ -59,12 +93,15 @@ router.get('/', requireAuth, requireAdmin, async (req: AuthedRequest, res: Respo
 });
 
 // ─── GET /media/ids — get all IDs matching filter ───
-router.get('/ids', requireAuth, requireAdmin, async (req: AuthedRequest, res: Response) => {
+router.get('/ids', requireAuth, requireRole('super_admin', 'inventory_staff'), async (req: AuthedRequest, res: Response) => {
   try {
-    const { filter = 'all', q = '' } = req.query as any;
+    const { filter = 'all', q = '' } = req.query as { filter?: string; q?: string };
 
-    const query: any = {};
-    if (q) query.originalName = { $regex: q, $options: 'i' };
+    const query: Record<string, unknown> = {};
+    if (q) {
+      const escaped = String(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      query.originalName = { $regex: escaped, $options: 'i' };
+    }
 
     const items = await Media.find(query).select('_id url').lean();
 
@@ -82,7 +119,7 @@ router.get('/ids', requireAuth, requireAdmin, async (req: AuthedRequest, res: Re
 });
 
 // ─── GET /media/:id/products — products linked to this image ───
-router.get('/:id/products', requireAuth, requireAdmin, async (req: AuthedRequest, res: Response) => {
+router.get('/:id/products', requireAuth, requireRole('super_admin', 'inventory_staff'), async (req: AuthedRequest, res: Response) => {
   try {
     const media = await Media.findById(req.params.id);
     if (!media) return res.status(404).json({ error: 'Media not found' });

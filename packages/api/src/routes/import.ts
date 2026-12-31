@@ -74,9 +74,13 @@ function parseBool(val: string): boolean {
   return ['true', '1', 'yes', 'y'].includes(val.toLowerCase().trim());
 }
 
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 async function resolveCategory(name: string, parentId?: string): Promise<string | undefined> {
   if (!name) return undefined;
-  const key = name.toLowerCase().trim();
+  const key = escapeRegex(name.trim());
   let cat = await Category.findOne({ name: { $regex: new RegExp(`^${key}$`, 'i') } });
   if (!cat) cat = await Category.create({ name: name.trim(), slug: toSlug(name), ...(parentId ? { parent: parentId } : {}) });
   return cat._id.toString();
@@ -84,7 +88,7 @@ async function resolveCategory(name: string, parentId?: string): Promise<string 
 
 async function resolveBrand(name: string): Promise<string | undefined> {
   if (!name) return undefined;
-  const key = name.toLowerCase().trim();
+  const key = escapeRegex(name.trim());
   let brand = await Brand.findOne({ name: { $regex: new RegExp(`^${key}$`, 'i') } });
   if (!brand) brand = await Brand.create({ name: name.trim(), slug: toSlug(name) });
   return brand._id.toString();
@@ -266,6 +270,9 @@ router.post('/products', requireAuth, requireRole('super_admin', 'inventory_staf
       }
     }
 
+    const hasVariantsColumn = headers.includes('variants');
+    const parsedVariants = hasVariantsColumn ? parseVariants(getAlt('variants')) : undefined;
+
     try {
       const existing = await Product.findOne({ sku });
       const importImages = preserveExistingImages(images, existing?.images);
@@ -288,7 +295,7 @@ router.post('/products', requireAuth, requireRole('super_admin', 'inventory_staf
         ...(subCategoryId && { subCategory: subCategoryId }),
         ...(brandId && { brand: brandId }),
         ...(importImages.length && { images: importImages }),
-        variants: parseVariants(getAlt('variants')),
+        ...(parsedVariants !== undefined && { variants: parsedVariants }),
       };
       Object.keys(productData).forEach(k => productData[k] === undefined && delete productData[k]);
 
@@ -351,6 +358,7 @@ router.post('/single', requireAuth, requireRole('super_admin', 'inventory_staff'
     const importImages = preserveExistingImages(imgRes.resolved, existing?.images);
     const mrp = parseFloat(rowData.mrp) || 0;
 
+    const hasVariantsField = 'variants' in rowData && rowData.variants !== undefined;
     const productData: any = {
       name, mrp,
       sellingPrice: parseFloat(rowData.sellingPrice || rowData.price || rowData['selling price']) || mrp,
@@ -373,7 +381,7 @@ router.post('/single', requireAuth, requireRole('super_admin', 'inventory_staff'
       metaTitle: rowData.metaTitle || rowData['meta title'] || '',
       metaDescription: rowData.metaDescription || rowData['meta description'] || '',
       pendingImages: imgRes.pending,
-      variants: parseVariants(rowData.variants || ''),
+      ...(hasVariantsField && { variants: parseVariants(String(rowData.variants || '')) }),
       ...(categoryId && { category: categoryId }),
       ...(subCategoryId && { subCategory: subCategoryId }),
       ...(brandId && { brand: brandId }),

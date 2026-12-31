@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+export const dynamic = 'force-dynamic';
+
 function getApiUrl(): string {
   const configuredApiUrl = process.env.API_URL?.trim();
   if (!configuredApiUrl) {
@@ -8,11 +10,18 @@ function getApiUrl(): string {
   return configuredApiUrl.replace(/\/+$/, '');
 }
 
-const apiUrl = getApiUrl();
 const requestHeadersToRemove = ['connection', 'content-length', 'host', 'origin', 'accept-encoding'];
 const responseHeadersToRemove = ['connection', 'content-length', 'content-encoding', 'transfer-encoding'];
 
 async function proxyRequest(request: NextRequest): Promise<NextResponse> {
+  let apiUrl: string;
+  try {
+    apiUrl = getApiUrl();
+  } catch (error) {
+    console.error('Admin API proxy configuration error:', error);
+    return NextResponse.json({ error: 'Admin API_URL is not configured' }, { status: 500 });
+  }
+
   const upstreamUrl = new URL(apiUrl);
   const apiPath = request.nextUrl.pathname.slice('/api'.length);
   upstreamUrl.pathname = `${upstreamUrl.pathname.replace(/\/+$/, '')}${apiPath}`;
@@ -21,16 +30,20 @@ async function proxyRequest(request: NextRequest): Promise<NextResponse> {
   const headers = new Headers(request.headers);
   requestHeadersToRemove.forEach(header => headers.delete(header));
 
+  const hasBody = request.method !== 'GET' && request.method !== 'HEAD' && request.body !== null;
+
   let upstreamResponse: Response;
   try {
-    upstreamResponse = await fetch(upstreamUrl, {
+    const fetchInit: RequestInit & { duplex?: 'half' } = {
       method: request.method,
       headers,
-      body: request.method === 'GET' || request.method === 'HEAD'
-        ? undefined
-        : await request.arrayBuffer(),
+      body: hasBody ? request.body : undefined,
       cache: 'no-store',
-    });
+    };
+    if (hasBody) {
+      fetchInit.duplex = 'half';
+    }
+    upstreamResponse = await fetch(upstreamUrl, fetchInit);
   } catch (error) {
     console.error('Admin API proxy request failed:', error);
     return NextResponse.json({ error: 'Unable to reach backend API' }, { status: 502 });
