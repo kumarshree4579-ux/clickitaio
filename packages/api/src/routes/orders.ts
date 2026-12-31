@@ -419,8 +419,8 @@ router.put('/:id', requireAuth, requireRole('super_admin', 'order_manager'), val
         oldQuantities.set(key, (oldQuantities.get(key) || 0) + item.qty);
       }
 
-      const newItemsByKey = new Map<string, { productId: string; variantSku?: string; qty: number }>(
-        editInput.items.map(item => [itemKey(item.productId, item.variantSku), item]),
+      const newItemsByKey = new Map(
+        editInput.items.map(item => [itemKey(item.productId, item.variantSku), item] as const),
       );
       const itemsChanged = JSON.stringify([...oldQuantities.entries()].sort())
         !== JSON.stringify([...newItemsByKey.entries()].map(([k, item]) => [k, item.qty]).sort());

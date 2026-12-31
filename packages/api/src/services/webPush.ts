@@ -8,25 +8,64 @@ type WebPushModule = {
   sendNotification(subscription: { endpoint: string; keys: { p256dh: string; auth: string } }, payload: string): Promise<unknown>;
 };
 
-type ExpoModule = {
-  Expo: new () => {
-    chunkPushNotifications(messages: unknown[]): unknown[][];
-    sendPushNotificationsAsync(chunk: unknown[]): Promise<Array<{ status: string; message?: string; details?: unknown }>>;
-  };
-  isExpoPushToken(token: string): boolean;
-};
+export interface ExpoPushMessage {
+  to: string;
+  title: string;
+  body: string;
+  sound?: 'default' | null;
+  priority?: 'default' | 'normal' | 'high';
+  channelId?: string;
+  data?: Record<string, string>;
+}
 
-let expoPromise: Promise<ExpoModule> | null = null;
+const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
+const EXPO_CHUNK_SIZE = 100;
 
-async function loadExpo(): Promise<ExpoModule> {
-  if (!expoPromise) {
-    expoPromise = (Function('specifier', 'return import(specifier)')('expo-server-sdk') as Promise<unknown>)
-      .then(module => {
-        const loaded = module as ExpoModule & { default?: ExpoModule };
-        return loaded.default || loaded;
+export function isExpoPushToken(token: unknown): token is string {
+  return typeof token === 'string' && /^(ExponentPushToken|ExpoPushToken)\[[^\]]+\]$/.test(token.trim());
+}
+
+export async function sendExpoPushMessages(messages: ExpoPushMessage[]): Promise<{ sent: number; failed: number }> {
+  let sent = 0;
+  let failed = 0;
+
+  for (let i = 0; i < messages.length; i += EXPO_CHUNK_SIZE) {
+    const chunk = messages.slice(i, i + EXPO_CHUNK_SIZE);
+    try {
+      const res = await fetch(EXPO_PUSH_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(chunk),
       });
+      if (!res.ok) {
+        failed += chunk.length;
+        console.error('Expo push HTTP error:', res.status, res.statusText);
+        continue;
+      }
+      const data = await res.json() as { data?: Array<{ status?: string; message?: string; details?: unknown }> };
+      const tickets = Array.isArray(data.data) ? data.data : [];
+      if (!tickets.length) {
+        failed += chunk.length;
+        continue;
+      }
+      for (const ticket of tickets) {
+        if (ticket.status === 'ok') {
+          sent += 1;
+        } else {
+          failed += 1;
+          console.error('Expo push ticket error:', { message: ticket.message, details: ticket.details });
+        }
+      }
+    } catch (error) {
+      failed += chunk.length;
+      console.error('Failed to send Expo push chunk:', error);
+    }
   }
-  return expoPromise;
+
+  return { sent, failed };
 }
 
 let webPushPromise: Promise<WebPushModule> | null = null;
@@ -107,34 +146,20 @@ export async function sendNewOrderPush(order: { _id: unknown; orderNumber: strin
   }
 
   if (devices.length) {
-    const expoSdk = await loadExpo();
-    const expo = new expoSdk.Expo();
-    const messages = devices
-      .filter(device => expoSdk.isExpoPushToken(device.token))
+    const messages: ExpoPushMessage[] = devices
+      .filter(device => isExpoPushToken(device.token))
       .map(device => ({
-        to: device.token,
+        to: device.token.trim(),
         title: 'New order received',
         body: messageBody,
-        sound: silent ? null : 'default' as const,
-        priority: 'high' as const,
+        sound: silent ? null : 'default',
+        priority: 'high',
         channelId: 'admin-orders',
         data: { type: 'new_order', orderId: String(order._id), url: `/dashboard/orders?newOrderId=${encodeURIComponent(String(order._id))}` },
       }));
 
-    for (const chunk of expo.chunkPushNotifications(messages)) {
-      try {
-        const tickets = await expo.sendPushNotificationsAsync(chunk);
-        tickets.forEach(ticket => {
-          if (ticket.status === 'error') {
-            console.error('Failed to send new-order APK push:', {
-              message: ticket.message,
-              details: ticket.details,
-            });
-          }
-        });
-      } catch (error) {
-        console.error('Failed to send new-order APK push chunk:', error);
-      }
+    if (messages.length) {
+      await sendExpoPushMessages(messages);
     }
   }
 }
@@ -162,13 +187,19 @@ export async function sendCustomerPush(customerId: string, payload: { title: str
   }
 
   if (devices.length) {
-    const expoSdk = await loadExpo();
-    const expo = new expoSdk.Expo();
-    const messages = devices
-      .filter(d => expoSdk.isExpoPushToken(d.token))
-      .map(d => ({ to: d.token, title: payload.title, body: payload.body, sound: 'default' as const, priority: 'high' as const, channelId: 'default', data: payload.data || {} }));
-    for (const chunk of expo.chunkPushNotifications(messages)) {
-      try { await expo.sendPushNotificationsAsync(chunk); } catch (err) { console.error('Customer APK push failed:', err); }
+    const messages: ExpoPushMessage[] = devices
+      .filter(d => isExpoPushToken(d.token))
+      .map(d => ({
+        to: d.token.trim(),
+        title: payload.title,
+        body: payload.body,
+        sound: 'default',
+        priority: 'high',
+        channelId: 'default',
+        data: payload.data || {},
+      }));
+    if (messages.length) {
+      await sendExpoPushMessages(messages);
     }
   }
 }

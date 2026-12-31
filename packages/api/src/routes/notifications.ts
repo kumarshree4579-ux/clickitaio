@@ -3,46 +3,10 @@ import { DeviceToken } from '../models/deviceToken';
 import { requireAuth, requireRole, optionalAuth, AuthedRequest } from '../middleware/auth';
 import { sse } from '../services/sse';
 import { WebPushSubscription } from '../models/webPushSubscription';
-import { getWebPushPublicKey, sendMarketingWebPush } from '../services/webPush';
+import { getWebPushPublicKey, isExpoPushToken, sendExpoPushMessages, sendMarketingWebPush } from '../services/webPush';
 import rateLimit from 'express-rate-limit';
 
 const router = Router();
-
-// Send Expo push notifications via direct HTTP — no SDK needed, works on Vercel serverless
-async function sendExpoPushNotifications(tokens: string[], title: string, body: string): Promise<{ sent: number; failed: number }> {
-  const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
-  const CHUNK_SIZE = 100;
-  let sent = 0;
-  let failed = 0;
-
-  const messages = tokens.map(to => ({
-    to,
-    sound: 'default' as const,
-    title,
-    body,
-    data: { url: '/' },
-  }));
-
-  for (let i = 0; i < messages.length; i += CHUNK_SIZE) {
-    const chunk = messages.slice(i, i + CHUNK_SIZE);
-    try {
-      const res = await fetch(EXPO_PUSH_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify(chunk),
-      });
-      if (!res.ok) { failed += chunk.length; continue; }
-      const data = await res.json() as { data: { status: string }[] };
-      for (const ticket of (data.data || [])) {
-        ticket.status === 'ok' ? sent++ : failed++;
-      }
-    } catch {
-      failed += chunk.length;
-    }
-  }
-
-  return { sent, failed };
-}
 
 const webPushSubscriptionLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -151,9 +115,17 @@ router.post('/broadcast', requireAuth, requireRole('super_admin', 'order_manager
     const devices = await DeviceToken.find();
     const validTokens = devices
       .map(d => d.token)
-      .filter(t => typeof t === 'string' && t.startsWith('ExponentPushToken['));
+      .filter(isExpoPushToken);
 
-    const expoResult = await sendExpoPushNotifications(validTokens, title, message);
+    const expoResult = await sendExpoPushMessages(
+      validTokens.map(to => ({
+        to: to.trim(),
+        sound: 'default',
+        title,
+        body: message,
+        data: { url: '/' },
+      })),
+    );
 
     let webPushResult: { sent: number; failed: number; error?: string } = { sent: 0, failed: 0 };
     try {
