@@ -148,20 +148,23 @@ export default function StorefrontTabsEditor({
                     )}
                   </div>
                 </div>
-                <div className="flex items-center justify-between gap-3 pt-1 sm:justify-end sm:pt-6">
+                <div className="flex items-center gap-3 pt-1 sm:flex-col sm:items-end sm:justify-start sm:pt-6">
                   <button
                     type="button"
                     role="switch"
                     aria-checked={tab.isActive !== false}
+                    aria-label={`${tab.label || 'Tab'} active status`}
                     title={tab.isActive !== false ? 'Active — click to hide' : 'Inactive — click to show'}
                     onClick={() => updateTab(index, { isActive: tab.isActive === false })}
-                    className={`relative h-7 w-12 rounded-full transition-colors shrink-0 ${
-                      tab.isActive !== false ? 'bg-emerald-500' : 'bg-slate-300'
+                    className={`relative h-8 w-14 shrink-0 rounded-full border p-0.5 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-indigo-300 focus:ring-offset-2 ${
+                      tab.isActive !== false
+                        ? 'border-emerald-500 bg-emerald-500'
+                        : 'border-slate-300 bg-slate-300'
                     }`}
                   >
                     <span
-                      className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform ${
-                        tab.isActive !== false ? 'translate-x-5' : 'translate-x-0.5'
+                      className={`block h-6 w-6 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                        tab.isActive !== false ? 'translate-x-6' : 'translate-x-0'
                       }`}
                     />
                   </button>

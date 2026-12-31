@@ -94,8 +94,8 @@ export default function TabsPage() {
     <div className="max-w-3xl">
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-800">Storefront Tabs</h1>
-          <p className="text-sm text-gray-500 mt-1">Category shortcuts shown across the top of the customer storefront.</p>
+          <h1 className="text-2xl font-bold text-gray-800">Storefront Navigation</h1>
+          <p className="text-sm text-gray-500 mt-1">Category shortcuts shown across the customer storefront. Each tab can include multiple categories.</p>
         </div>
         <button
           type="button"
