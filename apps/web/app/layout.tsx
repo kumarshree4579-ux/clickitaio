@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from 'next';
 import { Geist } from 'next/font/google';
-import Image from 'next/image';
 import './globals.css';
 import Footer from '../components/Footer';
 import MobileBottomNav from '../components/MobileBottomNav';
@@ -11,6 +10,7 @@ import GlobalLocationPrompt from '../components/GlobalLocationPrompt';
 import RealtimeListener from '../components/RealtimeListener';
 import GlobalHeader from '../components/GlobalHeader';
 import AuthAwareFooter from '../components/AuthAwareFooter';
+import MaintenanceScreen from '../components/MaintenanceScreen';
 import DialogHost from '@ecom/shared/DialogHost';
 import { Analytics } from '@vercel/analytics/next';
 
@@ -95,16 +95,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body className="min-h-full flex flex-col bg-gray-50" style={{ backgroundImage: 'var(--bg-image)', backgroundSize: 'cover', backgroundAttachment: 'fixed', backgroundPosition: 'center' }}>
         <DialogHost>
         {settings?.maintenanceMode ? (
-          <main className="flex min-h-screen flex-col items-center justify-center px-6 text-center">
-            <Image src="/unnamed.webp" alt="Clickit" width={64} height={64} className="mb-8 h-16 w-16 rounded-2xl object-contain" />
-            <div className="max-w-lg rounded-3xl border border-gray-100 bg-white p-8 shadow-xl sm:p-12">
-              <span className="inline-flex rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-amber-700">Store temporarily unavailable</span>
-              <h1 className="mt-5 text-3xl font-bold text-gray-900">We will be back soon</h1>
-              <p className="mt-3 text-sm leading-6 text-gray-600">
-                {settings.maintenanceMessage || 'We are temporarily unavailable while we make improvements. Please check back soon.'}
-              </p>
-            </div>
-          </main>
+          <MaintenanceScreen message={settings.maintenanceMessage || 'We are temporarily unavailable while we make improvements. Please check back soon.'} />
         ) : (
           <LocationProvider>
             <SplashLoader />

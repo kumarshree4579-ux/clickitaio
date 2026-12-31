@@ -92,7 +92,7 @@ export default function TabsPage() {
 
   return (
     <div className="max-w-3xl">
-      <div className="flex items-center justify-between mb-6">
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-800">Storefront Tabs</h1>
           <p className="text-sm text-gray-500 mt-1">Category shortcuts shown across the top of the customer storefront.</p>
@@ -101,7 +101,7 @@ export default function TabsPage() {
           type="button"
           onClick={() => void save()}
           disabled={saving}
-          className="bg-indigo-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold hover:bg-indigo-700 disabled:opacity-50 flex items-center gap-2"
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-50 sm:w-auto"
         >
           {saving ? 'Saving...' : saved ? '✓ Saved' : 'Save Changes'}
         </button>
@@ -127,7 +127,7 @@ export default function TabsPage() {
               type="button"
               onClick={() => void save()}
               disabled={saving}
-              className="bg-indigo-600 text-white px-6 py-2.5 rounded-xl text-sm font-bold hover:bg-indigo-700 disabled:opacity-50"
+              className="min-h-11 w-full rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-50 sm:w-auto"
             >
               {saving ? 'Saving...' : saved ? '✓ Saved' : 'Save Changes'}
             </button>

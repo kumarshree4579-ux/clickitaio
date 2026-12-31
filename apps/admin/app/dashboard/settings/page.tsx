@@ -9,7 +9,6 @@ import {
   type DeliveryZoneData,
   type StoreSettingsData,
 } from '../../../lib/settingsPayload';
-import StorefrontTabsEditor, { type TabCategoryOption } from '../../../components/StorefrontTabsEditor';
 import ThemeEditor, { type ThemeUpdatePayload } from './ThemeEditor';
 import WebPushControl from './WebPushControl';
 
@@ -96,7 +95,6 @@ function SettingsPageContent() {
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [sessions, setSessions] = useState<AdminSession[]>([]);
-  const [categories, setCategories] = useState<TabCategoryOption[]>([]);
   const [drawingZone, setDrawingZone] = useState(false);
   const [newZoneName, setNewZoneName] = useState('');
   const [drawPointCount, setDrawPointCount] = useState(0);
@@ -146,15 +144,6 @@ function SettingsPageContent() {
       })
       .catch(() => {
         if (active) setSessions([]);
-      });
-
-    apiFetch('/categories')
-      .then(async response => {
-        const data = await response.json().catch(() => []);
-        if (active) setCategories(response.ok && Array.isArray(data) ? (data as TabCategoryOption[]) : []);
-      })
-      .catch(() => {
-        if (active) setCategories([]);
       });
 
     return () => {
@@ -1054,13 +1043,6 @@ function SettingsPageContent() {
                 initialBgImage={settings.backgroundImage}
                 savedThemes={settings.savedThemes}
                 onSave={handleThemeSave}
-              />
-            </Card>
-            <Card title="Storefront Navigation" desc="Category shortcuts shown across the customer storefront.">
-              <StorefrontTabsEditor
-                tabs={settings.topbarTabs || []}
-                categories={categories}
-                onChange={nextTabs => setSettings(current => (current ? { ...current, topbarTabs: nextTabs } : current))}
               />
             </Card>
           </div>

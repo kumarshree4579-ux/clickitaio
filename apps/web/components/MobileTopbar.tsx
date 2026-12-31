@@ -83,7 +83,7 @@ export default function MobileTopbar({ initialTabs }: { initialTabs: TopbarTab[]
               <Link
                 key={i}
                 href={getTabHref(tab)}
-                className={`inline-flex min-h-10 shrink-0 items-center rounded-full border px-4 text-sm font-semibold whitespace-nowrap transition-colors duration-200 active:scale-95 ${
+                className={`inline-flex h-10 shrink-0 items-center justify-center rounded-full border px-4 text-sm font-semibold leading-none whitespace-nowrap transition-colors duration-200 active:scale-95 ${
                   isActive
                     ? 'border-primary bg-primary text-white shadow-sm'
                     : 'border-primary/15 bg-primary-light/40 text-gray-700 hover:border-primary/40 hover:bg-primary-light'

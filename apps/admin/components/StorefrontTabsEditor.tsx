@@ -37,6 +37,21 @@ export function getDescendantCategorySlugs(
   return found;
 }
 
+export function getCategoryDepth(
+  categories: TabCategoryOption[],
+  categoryId: string,
+  visited = new Set<string>(),
+): number {
+  if (visited.has(categoryId)) return 0;
+  const category = categories.find(cat => cat._id === categoryId);
+  if (!category) return 0;
+  const parentId = getCategoryParentId(category);
+  if (!parentId) return 0;
+  const nextVisited = new Set(visited);
+  nextVisited.add(categoryId);
+  return 1 + getCategoryDepth(categories, parentId, nextVisited);
+}
+
 export default function StorefrontTabsEditor({
   tabs,
   categories,
@@ -46,8 +61,6 @@ export default function StorefrontTabsEditor({
   categories: TabCategoryOption[];
   onChange: (tabs: TopbarTabData[]) => void;
 }) {
-  const rootCategories = categories.filter(c => !getCategoryParentId(c));
-
   function updateTab(index: number, patch: Partial<TopbarTabData>) {
     onChange(tabs.map((t, i) => (i === index ? { ...t, ...patch } : t)));
   }
@@ -69,7 +82,7 @@ export default function StorefrontTabsEditor({
         <button
           type="button"
           onClick={addTab}
-          className="mt-4 bg-indigo-600 text-white px-5 py-2.5 rounded-xl text-sm font-bold hover:bg-indigo-700"
+          className="mt-4 min-h-11 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-indigo-700"
         >
           + Add First Tab
         </button>
@@ -81,11 +94,10 @@ export default function StorefrontTabsEditor({
     <div className="space-y-3">
       <div className="divide-y divide-gray-100 rounded-xl border border-slate-200">
         {tabs.map((tab, index) => {
-          const selectedSlug = (tab.categorySlugs || (tab.categorySlug ? [tab.categorySlug] : []))[0] || '';
-          const subSlugs = tab.categorySlugs ? tab.categorySlugs.slice(1) : [];
+          const selectedSlugs = tab.categorySlugs || (tab.categorySlug ? [tab.categorySlug] : []);
           return (
             <div key={tab._id || index} className="p-4 sm:p-5">
-              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(200px,1.4fr)_auto] sm:items-center">
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(260px,1.4fr)_auto] sm:items-start">
                 <div>
                   <label className="block text-xs font-medium text-gray-500 mb-1">Tab Label</label>
                   <input
@@ -96,25 +108,47 @@ export default function StorefrontTabsEditor({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-500 mb-1">Category</label>
-                  <select
-                    className={inp}
-                    value={selectedSlug}
-                    onChange={e => {
-                      const cat = categories.find(c => c.slug === e.target.value);
-                      const slugs = cat ? [cat.slug, ...getDescendantCategorySlugs(categories, cat._id)] : [];
-                      updateTab(index, { categorySlugs: slugs, categorySlug: undefined });
-                    }}
-                  >
-                    <option value="">Select category...</option>
-                    {rootCategories.map(cat => (
-                      <option key={cat._id} value={cat.slug}>
-                        {cat.name}
-                      </option>
-                    ))}
-                  </select>
+                  <label className="block text-xs font-medium text-gray-500 mb-1">Categories</label>
+                  <div className="max-h-44 overflow-y-auto rounded-lg border border-gray-200 p-2">
+                    {categories.length === 0 ? (
+                      <p className="px-2 py-3 text-xs text-gray-400">No categories available.</p>
+                    ) : (
+                      <div className="space-y-1">
+                        {categories
+                          .slice()
+                          .sort((a, b) => getCategoryDepth(categories, a._id) - getCategoryDepth(categories, b._id) || a.name.localeCompare(b.name))
+                          .map(cat => {
+                            const checked = selectedSlugs.includes(cat.slug);
+                            const depth = getCategoryDepth(categories, cat._id);
+                            return (
+                              <label
+                                key={cat._id}
+                                className="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-gray-700 hover:bg-slate-50"
+                                style={{ paddingLeft: `${8 + depth * 14}px` }}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={e => {
+                                    const slugs = e.target.checked
+                                      ? [...new Set([...selectedSlugs, cat.slug])]
+                                      : selectedSlugs.filter(slug => slug !== cat.slug);
+                                    updateTab(index, {
+                                      categorySlugs: slugs,
+                                      categorySlug: undefined,
+                                    });
+                                  }}
+                                  className="h-4 w-4 shrink-0 accent-indigo-600"
+                                />
+                                <span className="truncate">{cat.name}</span>
+                              </label>
+                            );
+                          })}
+                      </div>
+                    )}
+                  </div>
                 </div>
-                <div className="flex items-center gap-3 sm:mt-5">
+                <div className="flex items-center justify-between gap-3 pt-1 sm:justify-end sm:pt-6">
                   <button
                     type="button"
                     role="switch"
@@ -134,15 +168,15 @@ export default function StorefrontTabsEditor({
                   <button
                     type="button"
                     onClick={() => removeTab(index)}
-                    className="rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-100 transition-colors shrink-0"
+                    className="min-h-10 shrink-0 rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-xs font-bold text-red-600 transition-colors hover:bg-red-100"
                   >
                     Remove
                   </button>
                 </div>
               </div>
-              {subSlugs.length > 0 && (
-                <p className="mt-2 text-[11px] text-gray-400">
-                  Includes sub-categories: {subSlugs.join(', ')}
+              {selectedSlugs.length > 0 && (
+                <p className="mt-2 text-[11px] text-gray-500">
+                  Selected: {selectedSlugs.join(', ')}
                 </p>
               )}
             </div>
@@ -152,7 +186,7 @@ export default function StorefrontTabsEditor({
       <button
         type="button"
         onClick={addTab}
-        className="rounded-lg bg-indigo-50 px-4 py-2.5 text-sm font-bold text-indigo-700 hover:bg-indigo-100"
+        className="min-h-10 rounded-lg bg-indigo-50 px-4 py-2.5 text-sm font-bold text-indigo-700 hover:bg-indigo-100"
       >
         + Add Tab
       </button>
