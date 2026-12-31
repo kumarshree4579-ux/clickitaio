@@ -52,7 +52,10 @@ async function genOrderNumber(): Promise<string> {
 }
 
 function getRazorpay() {
-  return new Razorpay({ key_id: process.env.RAZORPAY_KEY_ID || '', key_secret: process.env.RAZORPAY_KEY_SECRET || '' });
+  const key_id = process.env.RAZORPAY_KEY_ID;
+  const key_secret = process.env.RAZORPAY_KEY_SECRET;
+  if (!key_id || !key_secret) throw new Error('Razorpay is not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.');
+  return new Razorpay({ key_id, key_secret });
 }
 
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -246,7 +249,8 @@ router.post('/verify-payment', requireAuth, async (req: AuthedRequest, res: Resp
       return res.status(404).json({ error: "We couldn't find this payment order." });
     }
 
-    const secret = process.env.RAZORPAY_KEY_SECRET || '';
+    const secret = process.env.RAZORPAY_KEY_SECRET;
+    if (!secret) return res.status(503).json({ error: 'Payment verification is not configured on the server.' });
     const expectedSig = crypto.createHmac('sha256', secret).update(`${razorpayOrderId}|${razorpayPaymentId}`).digest('hex');
     if (expectedSig !== razorpaySignature) return res.status(400).json({ error: "We couldn't verify your payment. Please try again or contact support if your account was charged." });
 
