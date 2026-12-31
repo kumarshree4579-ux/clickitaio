@@ -1,5 +1,5 @@
-import { createWebPushClient, hasActiveWebPushSubscription, isWebPushSupported } from '@ecom/shared/webPush';
+import { createWebPushClient, hasActiveWebPushSubscription, isNativeAdminShell, isWebPushSupported } from '@ecom/shared/webPush';
 import { apiFetch } from './apiFetch';
 
-export { hasActiveWebPushSubscription, isWebPushSupported };
+export { hasActiveWebPushSubscription, isNativeAdminShell, isWebPushSupported };
 export const enableWebPushForCurrentDevice = createWebPushClient(apiFetch);

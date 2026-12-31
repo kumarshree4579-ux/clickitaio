@@ -1,5 +1,10 @@
 export type WebPushFetch = (endpoint: string, options?: RequestInit) => Promise<Response>;
 
+export function isNativeAdminShell(): boolean {
+  return typeof window !== 'undefined'
+    && Boolean((window as Window & { __clickitAdminNative?: boolean }).__clickitAdminNative);
+}
+
 function decodeVapidKey(key: string): ArrayBuffer {
   const base64 = key.replace(/-/g, '+').replace(/_/g, '/');
   const raw = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='));
@@ -20,6 +25,9 @@ function keysMatch(existing: ArrayBuffer | null | undefined, expected: ArrayBuff
 }
 
 export function isWebPushSupported(): boolean {
+  if (isNativeAdminShell()) {
+    return typeof window !== 'undefined' && 'Notification' in window;
+  }
   return typeof window !== 'undefined'
     && window.isSecureContext
     && 'serviceWorker' in navigator
@@ -28,6 +36,12 @@ export function isWebPushSupported(): boolean {
 }
 
 export async function hasActiveWebPushSubscription(): Promise<boolean> {
+  if (isNativeAdminShell()) {
+    return typeof window !== 'undefined'
+      && 'Notification' in window
+      && Notification.permission === 'granted'
+      && typeof (window as Window & { __clickitAdminExpoPushToken?: string }).__clickitAdminExpoPushToken === 'string';
+  }
   if (!isWebPushSupported() || Notification.permission !== 'granted') return false;
   const registration = await navigator.serviceWorker.getRegistration('/');
   const subscription = await registration?.pushManager.getSubscription();
@@ -37,6 +51,15 @@ export async function hasActiveWebPushSubscription(): Promise<boolean> {
 export function createWebPushClient(apiFetch: WebPushFetch) {
   return async function enableWebPushForCurrentDevice(): Promise<boolean> {
     if (!isWebPushSupported()) return false;
+
+    if (isNativeAdminShell()) {
+      const permission = Notification.permission === 'granted'
+        ? 'granted'
+        : Notification.permission === 'denied'
+          ? 'denied'
+          : await Notification.requestPermission();
+      return permission === 'granted';
+    }
 
     const permission = Notification.permission === 'granted'
       ? 'granted'

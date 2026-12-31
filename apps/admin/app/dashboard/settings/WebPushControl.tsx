@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../../../lib/apiFetch';
-import { enableWebPushForCurrentDevice, isWebPushSupported } from '../../../lib/webPush';
+import { enableWebPushForCurrentDevice, isNativeAdminShell, isWebPushSupported } from '../../../lib/webPush';
 
 type PushStatus = 'checking' | 'enabled' | 'disabled' | 'unsupported';
 
@@ -30,6 +30,10 @@ export default function WebPushControl() {
       }
 
       try {
+        if (isNativeAdminShell()) {
+          if (!cancelled) setStatus(Notification.permission === 'granted' ? 'enabled' : 'disabled');
+          return;
+        }
         const registration = await navigator.serviceWorker.getRegistration('/');
         const subscription = await registration?.pushManager.getSubscription();
         if (subscription && Notification.permission === 'granted') {
@@ -67,6 +71,11 @@ export default function WebPushControl() {
     setBusy(true);
     setError('');
     try {
+      if (isNativeAdminShell()) {
+        setError('Disable notifications from your Android app settings.');
+        setBusy(false);
+        return;
+      }
       const registration = await navigator.serviceWorker.getRegistration('/');
       const subscription = await registration?.pushManager.getSubscription();
       if (subscription) {

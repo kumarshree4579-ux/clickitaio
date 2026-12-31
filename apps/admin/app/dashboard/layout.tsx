@@ -265,6 +265,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           return;
         }
         localStorage.setItem('user', JSON.stringify(user));
+        window.dispatchEvent(new CustomEvent('admin:user_updated', { detail: user }));
         if (active) {
           setCurrentUser(user);
           setAuthChecked(true);
@@ -365,7 +366,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     type WindowWithExpoBridge = Window & { __clickitAdminExpoPushToken?: string };
     const registerExpoToken = (expoToken: unknown) => {
-      if (typeof expoToken !== 'string' || !expoToken.startsWith('ExponentPushToken[')) return;
+      if (
+        typeof expoToken !== 'string'
+        || !/^(ExponentPushToken|ExpoPushToken)\[[^\]]+\]$/.test(expoToken)
+      ) return;
       void apiFetch('/notifications/push-token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

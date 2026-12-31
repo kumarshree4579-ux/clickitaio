@@ -7,55 +7,95 @@ const router = Router();
 
 // GET /inventory — all products with stock and variant stock info
 router.get('/', requireAuth, requireRole('super_admin', 'inventory_staff', 'order_manager'), async (_req, res: Response) => {
-  const products = await Product.find({}, 'name sku stock minStock status variants.label variants.sku variants.stock').sort({ stock: 1 });
-  return res.json(products);
+  try {
+    const products = await Product.find({}, 'name sku stock minStock status variants.label variants.sku variants.stock').sort({ stock: 1 });
+    return res.json(products);
+  } catch (error) {
+    console.error('Failed to fetch inventory:', error);
+    return res.status(500).json({ error: 'Failed to load inventory.' });
+  }
 });
 
 // GET /inventory/low-stock
 router.get('/low-stock', requireAuth, requireRole('super_admin', 'inventory_staff', 'order_manager'), async (_req, res: Response) => {
-  const products = await Product.find(
-    {
-      $or: [
-        { variants: { $size: 0 }, $expr: { $lte: ['$stock', '$minStock'] } },
-        {
-          variants: { $exists: true, $ne: [] },
-          $expr: {
-            $lte: [
-              { $sum: '$variants.stock' },
-              '$minStock',
-            ],
+  try {
+    const safeVariants = { $cond: [{ $isArray: '$variants' }, '$variants', []] };
+    const safeMinStock = { $ifNull: ['$minStock', 0] };
+    const safeStock = { $ifNull: ['$stock', 0] };
+
+    const products = await Product.find(
+      {
+        $or: [
+          {
+            $expr: {
+              $and: [
+                { $eq: [{ $size: safeVariants }, 0] },
+                { $lte: [safeStock, safeMinStock] },
+              ],
+            },
           },
-        },
-        {
-          $expr: {
-            $gt: [
-              {
-                $size: {
-                  $filter: {
-                    input: { $ifNull: ['$variants', []] },
-                    as: 'v',
-                    cond: { $lte: [{ $ifNull: ['$$v.stock', 0] }, '$minStock'] },
-                  },
+          {
+            $expr: {
+              $and: [
+                { $gt: [{ $size: safeVariants }, 0] },
+                {
+                  $or: [
+                    {
+                      $lte: [
+                        {
+                          $sum: {
+                            $map: {
+                              input: safeVariants,
+                              as: 'v',
+                              in: { $ifNull: ['$$v.stock', 0] },
+                            },
+                          },
+                        },
+                        safeMinStock,
+                      ],
+                    },
+                    {
+                      $gt: [
+                        {
+                          $size: {
+                            $filter: {
+                              input: safeVariants,
+                              as: 'v',
+                              cond: { $lte: [{ $ifNull: ['$$v.stock', 0] }, safeMinStock] },
+                            },
+                          },
+                        },
+                        0,
+                      ],
+                    },
+                  ],
                 },
-              },
-              0,
-            ],
+              ],
+            },
           },
-        },
-      ],
-    },
-    'name sku stock minStock status variants.label variants.sku variants.stock',
-  ).sort({ stock: 1 });
-  return res.json(products);
+        ],
+      },
+      'name sku stock minStock status variants.label variants.sku variants.stock',
+    ).sort({ stock: 1 });
+    return res.json(products);
+  } catch (error) {
+    console.error('Failed to fetch low-stock inventory:', error);
+    return res.status(500).json({ error: 'Failed to load low-stock inventory.' });
+  }
 });
 
 // GET /inventory/:productId/movements
 router.get('/:productId/movements', requireAuth, requireRole('super_admin', 'inventory_staff'), async (req, res: Response) => {
-  const movements = await StockMovement.find({ product: req.params.productId })
-    .sort({ createdAt: -1 })
-    .limit(50)
-    .populate('createdBy', 'name email');
-  return res.json(movements);
+  try {
+    const movements = await StockMovement.find({ product: req.params.productId })
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .populate('createdBy', 'name email');
+    return res.json(movements);
+  } catch (error) {
+    console.error('Failed to fetch stock movements:', error);
+    return res.status(500).json({ error: 'Failed to load stock movements.' });
+  }
 });
 
 // POST /inventory/:productId/adjust — manual stock adjustment
