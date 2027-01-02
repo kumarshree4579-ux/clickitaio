@@ -39,6 +39,7 @@ interface LeafletLayer {
   addTo: (map: LeafletMap) => LeafletLayer;
   bindPopup: (text: string) => LeafletLayer;
   on: (event: string, cb: (e: { target: { getLatLng: () => { lat: number; lng: number } } }) => void) => LeafletLayer;
+  setLatLng: (coords: [number, number]) => LeafletLayer;
 }
 
 interface LeafletMap {
@@ -328,7 +329,10 @@ function SettingsPageContent() {
   function handleSelectResult(r: NominatimResult) {
     const lat = parseFloat(r.lat);
     const lng = parseFloat(r.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
     mapInstanceRef.current?.setView([lat, lng], 16);
+    storeMarkerRef.current?.setLatLng([lat, lng]);
+    setSettings(s => (s ? { ...s, storeLocation: { lat, lng } } : s));
     setSearchQuery(r.display_name);
     setSearchResults([]);
   }
@@ -338,6 +342,8 @@ function SettingsPageContent() {
     navigator.geolocation.getCurrentPosition(pos => {
       const { latitude, longitude } = pos.coords;
       mapInstanceRef.current?.setView([latitude, longitude], 15);
+      storeMarkerRef.current?.setLatLng([latitude, longitude]);
+      setSettings(s => (s ? { ...s, storeLocation: { lat: latitude, lng: longitude } } : s));
     });
   }
 
@@ -356,6 +362,20 @@ function SettingsPageContent() {
   }
 
   const persistSettings = useCallback(async (nextState: StoreSettingsData): Promise<boolean> => {
+    const ddp = nextState.distanceDeliveryPricing;
+    if (ddp?.enabled) {
+      const threshold = ddp.applyBelowOrderAmount ?? ddp.flatFeeAboveOrderAmount ?? 500;
+      if (ddp.minFee > ddp.maxFee) {
+        setSaveError('Minimum fee cannot exceed maximum fee');
+        void showAlert('Minimum fee cannot exceed maximum fee.', 'Invalid delivery pricing');
+        return false;
+      }
+      if (ddp.freeAboveOrderAmount < threshold) {
+        setSaveError('Free delivery threshold must be above the flat-fee threshold');
+        void showAlert('Free delivery threshold must be equal to or above the flat-fee threshold.', 'Invalid delivery pricing');
+        return false;
+      }
+    }
     setSaving(true);
     setSaveError('');
     try {
@@ -570,7 +590,7 @@ function SettingsPageContent() {
 
                 <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 bg-white px-4 py-3 sm:gap-4 sm:px-6">
                   <button type="button" onClick={useMyLocation} className="flex items-center gap-1.5 px-4 py-2 bg-gray-50 border border-gray-200 hover:bg-indigo-50 hover:text-indigo-600 hover:border-indigo-200 rounded-xl text-sm font-medium text-gray-700 transition-colors">
-                    📍 Find Me
+                    📍 Set Store Location
                   </button>
 
                   <div className="relative flex-1 min-w-[200px]">
@@ -579,7 +599,7 @@ function SettingsPageContent() {
                     </div>
                     <input
                       type="text"
-                      placeholder="Search address to jump..."
+                      placeholder="Search address to set store location..."
                       value={searchQuery}
                       onChange={e => setSearchQuery(e.target.value)}
                       className="w-full border border-gray-200 rounded-xl pl-9 pr-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-shadow"
@@ -607,6 +627,63 @@ function SettingsPageContent() {
             </div>
 
             <div className="xl:col-span-1 space-y-6">
+              <Card
+                title="Store Origin"
+                desc="This location is the starting point for distance-based delivery fees"
+              >
+                <div className="space-y-3">
+                  <p className="text-xs leading-5 text-slate-500">
+                    Drag the store marker, use Find Me, or search an address to set the origin.
+                  </p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-gray-700">Latitude</label>
+                      <input
+                        type="number"
+                        step="any"
+                        min="-90"
+                        max="90"
+                        className={inp}
+                        value={settings.storeLocation?.lat ?? DEFAULT_CENTER.lat}
+                        onChange={e => {
+                          const lat = Number(e.target.value);
+                          if (!Number.isFinite(lat) || lat < -90 || lat > 90) return;
+                          setSettings(s =>
+                            s
+                              ? { ...s, storeLocation: { lat, lng: s.storeLocation?.lng ?? DEFAULT_CENTER.lng } }
+                              : s,
+                          );
+                          storeMarkerRef.current?.setLatLng([lat, settings.storeLocation?.lng ?? DEFAULT_CENTER.lng]);
+                          mapInstanceRef.current?.setView([lat, settings.storeLocation?.lng ?? DEFAULT_CENTER.lng], 13);
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-gray-700">Longitude</label>
+                      <input
+                        type="number"
+                        step="any"
+                        min="-180"
+                        max="180"
+                        className={inp}
+                        value={settings.storeLocation?.lng ?? DEFAULT_CENTER.lng}
+                        onChange={e => {
+                          const lng = Number(e.target.value);
+                          if (!Number.isFinite(lng) || lng < -180 || lng > 180) return;
+                          setSettings(s =>
+                            s
+                              ? { ...s, storeLocation: { lat: s.storeLocation?.lat ?? DEFAULT_CENTER.lat, lng } }
+                              : s,
+                          );
+                          storeMarkerRef.current?.setLatLng([settings.storeLocation?.lat ?? DEFAULT_CENTER.lat, lng]);
+                          mapInstanceRef.current?.setView([settings.storeLocation?.lat ?? DEFAULT_CENTER.lat, lng], 13);
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </Card>
+
               <Card
                 title="Active Zones"
                 desc="Manage your drawn delivery areas"
@@ -768,7 +845,8 @@ function SettingsPageContent() {
                       <label className="text-xs font-medium text-gray-700 mb-1 block">Delivery Fee (₹)</label>
                       <input
                         type="number"
-                        className={inp}
+                        disabled={Boolean(settings.distanceDeliveryPricing?.enabled)}
+                        className={`${inp} disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400`}
                         value={settings.deliveryCharge ?? 49}
                         onChange={e => setSettings(s => (s ? { ...s, deliveryCharge: Number(e.target.value) } : s))}
                       />
@@ -777,11 +855,17 @@ function SettingsPageContent() {
                       <label className="text-xs font-medium text-gray-700 mb-1 block">Free Above (₹)</label>
                       <input
                         type="number"
-                        className={inp}
+                        disabled={Boolean(settings.distanceDeliveryPricing?.enabled)}
+                        className={`${inp} disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400`}
                         value={settings.freeDeliveryAbove ?? 500}
                         onChange={e => setSettings(s => (s ? { ...s, freeDeliveryAbove: Number(e.target.value) } : s))}
                       />
                     </div>
+                    {settings.distanceDeliveryPricing?.enabled && (
+                      <div className="sm:col-span-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+                        Flat delivery pricing is paused while Distance-Based Delivery Pricing is enabled. Use the settings below instead.
+                      </div>
+                    )}
                     <div className="sm:col-span-2">
                       <label className="text-xs font-medium text-gray-700 mb-1 block">Minimum Order Amount (₹)</label>
                       <input

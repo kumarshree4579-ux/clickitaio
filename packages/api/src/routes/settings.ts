@@ -54,6 +54,13 @@ const SettingsUpdateSchema = z.object({
     flatFeeAboveOrderAmount: z.number().min(0).optional(),
     flatFee: z.number().min(0),
     freeAboveOrderAmount: z.number().min(0),
+  }).refine(value => value.minFee <= value.maxFee, {
+    message: 'Minimum fee cannot exceed maximum fee',
+  }).refine(value => {
+    const threshold = value.applyBelowOrderAmount ?? value.flatFeeAboveOrderAmount ?? 0;
+    return value.freeAboveOrderAmount >= threshold;
+  }, {
+    message: 'Free delivery threshold must be equal to or above the flat-fee threshold',
   }).optional(),
 }).strict();
 
