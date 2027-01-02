@@ -374,7 +374,10 @@ router.get('/', requireAuth, async (req: AuthedRequest, res: Response) => {
   const filter: Record<string, unknown> = {};
   if (!['super_admin', 'order_manager'].includes(req.user!.role)) {
     filter.customer = req.user!.sub;
-    // Show pending Razorpay orders too so customers can retry payment
+    // Show pending Razorpay orders so customers can retry, but exclude failed ones from list
+  } else {
+    // Admins never see unconfirmed Razorpay orders (payment pending/failed = not a real order yet)
+    filter.$nor = [{ paymentMethod: 'razorpay', paymentStatus: { $in: ['pending', 'failed'] }, status: 'pending' }];
   }
   if (status) {
     if (status === 'running') {

@@ -233,6 +233,8 @@ export default function CheckoutPage() {
   function openRazorpayModal(pending: { orderId: string; razorpayOrderId: string; razorpayKeyId: string; total: number }) {
     if (paymentInFlight) return; // prevent double-open
     setPaymentInFlight(true);
+    // Guard: once handler fires successfully, ignore any subsequent payment.failed event
+    let paymentSucceeded = false;
     const script = document.createElement('script');
     script.src = 'https://checkout.razorpay.com/v1/checkout.js';
     script.onerror = () => {
@@ -250,6 +252,8 @@ export default function CheckoutPage() {
         name: 'Clickit',
         order_id: pending.razorpayOrderId,
         handler: async (response: any) => {
+          paymentSucceeded = true;
+          setPaymentFailed(false);
           try {
             const verifyRes = await apiFetch('/orders/verify-payment', {
               method: 'POST',
@@ -281,7 +285,7 @@ export default function CheckoutPage() {
         },
         modal: {
           ondismiss: () => {
-            // Don't clear pendingOrderRef — user can retry the same Razorpay order
+            if (paymentSucceeded) return;
             setError('Payment was cancelled. Tap "Pay & Complete" to try again without creating a new order.');
             setLoading(false);
             setPaymentInFlight(false);
@@ -293,6 +297,7 @@ export default function CheckoutPage() {
       // @ts-ignore
       const payment = new window.Razorpay(options);
       payment.on('payment.failed', (_response: any) => {
+        if (paymentSucceeded) return;
         setPaymentFailed(true);
         setError('');
         setLoading(false);

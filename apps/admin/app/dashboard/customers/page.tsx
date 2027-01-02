@@ -11,6 +11,8 @@ interface CustomerItem {
   createdAt: string;
 }
 
+const SUPPORT_WHATSAPP_URL = 'https://wa.me/917652094002';
+
 export default function CustomersPage() {
   const [customers, setCustomers] = useState<CustomerItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -101,7 +103,7 @@ export default function CustomersPage() {
                       <div className="flex items-center gap-2">
                         <span className="text-gray-500 font-mono text-xs">{c.mobile}</span>
                         <a
-                          href={`https://wa.me/${c.mobile.replace(/\D/g, '')}`}
+                          href={SUPPORT_WHATSAPP_URL}
                           target="_blank"
                           rel="noopener noreferrer"
                           title="Open WhatsApp"

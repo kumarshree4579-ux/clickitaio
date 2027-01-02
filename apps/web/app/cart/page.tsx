@@ -5,6 +5,7 @@ import Link from 'next/link';
 
 import { apiFetch } from '../../lib/apiFetch';
 import { syncCartToServer } from '../../lib/cart-sync';
+import { useLocation } from '../../lib/LocationContext';
 
 interface CartItem {
   _id: string;
@@ -28,10 +29,26 @@ interface AppliedCoupon {
   coupon: Coupon;
 }
 
+interface StoreSettings {
+  freeDeliveryAbove?: number;
+  deliveryCharge?: number;
+  distanceDeliveryPricing?: {
+    enabled: boolean;
+    ratePerKm: number;
+    minFee: number;
+    maxFee: number;
+    applyBelowOrderAmount?: number;
+    flatFeeAboveOrderAmount?: number;
+    flatFee: number;
+    freeAboveOrderAmount: number;
+  };
+}
+
 const fmt = (n: number) =>
   Math.max(0, Math.round(n)).toLocaleString('en-IN');
 
 export default function CartPage() {
+  const { location, openPrompt } = useLocation();
   const [cart, setCart] = useState<CartItem[]>([]);
   const [unavailableIds, setUnavailableIds] = useState<Set<string>>(new Set());
   const [couponCode, setCouponCode] = useState('');
@@ -43,6 +60,10 @@ export default function CartPage() {
   const [showCoupons, setShowCoupons] = useState(false);
   const [availableCoupons, setAvailableCoupons] = useState<Coupon[]>([]);
   const [fetchingCoupons, setFetchingCoupons] = useState(false);
+  const [storeSettings, setStoreSettings] = useState<StoreSettings | null>(null);
+  const [deliveryFee, setDeliveryFee] = useState<number | null>(null);
+  const [deliveryDistanceKm, setDeliveryDistanceKm] = useState<number | null>(null);
+  const [deliveryFeeLoading, setDeliveryFeeLoading] = useState(false);
 
   useEffect(() => {
     try {
@@ -115,6 +136,23 @@ export default function CartPage() {
     };
   }, [showCoupons, availableCoupons.length]);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    apiFetch('/settings/public')
+      .then(res => res.ok ? res.json() : null)
+      .then((data: StoreSettings | null) => {
+        if (!cancelled) setStoreSettings(data);
+      })
+      .catch(() => {
+        if (!cancelled) setStoreSettings(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const subtotal = useMemo(
     () =>
       cart
@@ -142,7 +180,89 @@ export default function CartPage() {
     subtotal
   );
 
-  const baseShipping = subtotal >= 500 || subtotal === 0 ? 0 : 49;
+  useEffect(() => {
+    if (!storeSettings) {
+      setDeliveryFee(null);
+      setDeliveryDistanceKm(null);
+      return;
+    }
+
+    if (subtotal === 0) {
+      setDeliveryFee(0);
+      setDeliveryDistanceKm(null);
+      return;
+    }
+
+    const ddp = storeSettings.distanceDeliveryPricing;
+    if (!ddp?.enabled) {
+      const freeAbove = Number(storeSettings.freeDeliveryAbove ?? 500);
+      const charge = Number(storeSettings.deliveryCharge ?? 49);
+      setDeliveryFee(subtotal >= freeAbove ? 0 : charge);
+      setDeliveryDistanceKm(null);
+      return;
+    }
+
+    if (subtotal >= Number(ddp.freeAboveOrderAmount ?? 1000)) {
+      setDeliveryFee(0);
+      setDeliveryDistanceKm(null);
+      return;
+    }
+
+    const flatThreshold =
+      ddp.applyBelowOrderAmount ??
+      ddp.flatFeeAboveOrderAmount ??
+      500;
+
+    if (subtotal >= flatThreshold) {
+      setDeliveryFee(Number(ddp.flatFee ?? 0));
+      setDeliveryDistanceKm(null);
+      return;
+    }
+
+    if (!location) {
+      setDeliveryFee(null);
+      setDeliveryDistanceKm(null);
+      return;
+    }
+
+    let cancelled = false;
+    setDeliveryFeeLoading(true);
+
+    apiFetch('/settings/calculate-delivery-fee', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        lat: location.lat,
+        lng: location.lng,
+        orderAmount: subtotal,
+      }),
+    })
+      .then(res => res.ok ? res.json() : null)
+      .then((data: { fee?: number; distanceKm?: number | null } | null) => {
+        if (cancelled) return;
+        setDeliveryFee(Number.isFinite(Number(data?.fee)) ? Number(data?.fee) : null);
+        setDeliveryDistanceKm(
+          Number.isFinite(Number(data?.distanceKm))
+            ? Number(data?.distanceKm)
+            : null,
+        );
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setDeliveryFee(null);
+          setDeliveryDistanceKm(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setDeliveryFeeLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [location, subtotal, storeSettings]);
+
+  const baseShipping = deliveryFee ?? 0;
 
   const freeShipping =
     coupon?.coupon?.type === 'free_shipping';
@@ -608,11 +728,24 @@ export default function CartPage() {
                             : 'text-gray-800 font-semibold'
                         }
                       >
-                        {shipping === 0
+                        {deliveryFeeLoading
+                          ? 'Calculating...'
+                          : deliveryFee === null
+                            ? (
+                              <button type="button" onClick={openPrompt} className="text-primary hover:underline">
+                                Select location
+                              </button>
+                            )
+                            : shipping === 0
                           ? 'Free'
                           : `₹${shipping}`}
                       </span>
                     </div>
+                    {deliveryDistanceKm !== null && !freeShipping && (
+                      <p className="text-right text-[10px] text-gray-400">
+                        Approx. {deliveryDistanceKm} km from store
+                      </p>
+                    )}
                   </div>
 
                   <div className="border-t border-gray-100 pt-3.5 mt-4 flex justify-between items-center font-extrabold text-gray-900">
@@ -625,10 +758,16 @@ export default function CartPage() {
                     </span>
                   </div>
 
-                  {subtotal < 500 && (
+                  {storeSettings && deliveryFee !== 0 && subtotal > 0 && (
                     <div className="mt-3 rounded-lg bg-amber-50 text-amber-700 px-3 py-2  text-[11px] sm:text-xs">
-                      Add ₹{fmt(500 - subtotal)} more
-                      to get free delivery.
+                      {(() => {
+                        const ddp = storeSettings.distanceDeliveryPricing;
+                        const freeThreshold = ddp?.enabled
+                          ? ddp.freeAboveOrderAmount
+                          : (storeSettings.freeDeliveryAbove ?? 500);
+                        if (subtotal >= freeThreshold) return null;
+                        return `Add ₹${fmt(freeThreshold - subtotal)} more to get free delivery.`;
+                      })()}
                     </div>
                   )}
 
