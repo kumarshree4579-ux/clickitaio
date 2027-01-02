@@ -633,6 +633,13 @@ router.put('/:id/status', requireAuth, requireRole('super_admin', 'order_manager
   const existingOrder = await Order.findById(req.params.id);
   if (!existingOrder) return res.status(404).json({ error: 'Not found' });
 
+  // Prevent duplicate status transitions — if the order is already at the
+  // requested status (e.g. two admins clicked Accept simultaneously) return
+  // a 409 so the second request fails cleanly instead of adding a duplicate log.
+  if (existingOrder.status === status) {
+    return res.status(409).json({ error: `This order is already marked as "${status.replace(/_/g, ' ')}". Refresh to see the latest status.` });
+  }
+
   const estimatedDeliveryAt = status === 'out_for_delivery'
     ? new Date(Date.now() + Number(etaMinutes) * 60 * 1000)
     : undefined;

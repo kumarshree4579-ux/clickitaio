@@ -333,7 +333,7 @@ export default function LoginPage() {
                         />
                       </div>
                       <div>
-                        <label htmlFor="signup-date-of-birth" className="mb-1.5 block text-sm font-semibold text-gray-700">Date of birth</label>
+                        <label htmlFor="signup-date-of-birth" className="mb-1.5 block text-sm font-semibold text-gray-700">Date of birth <span className="text-gray-400 font-normal">(optional)</span></label>
                         <input
                           id="signup-date-of-birth"
                           type="date"
@@ -341,7 +341,6 @@ export default function LoginPage() {
                           value={dateOfBirth}
                           onChange={e => setDateOfBirth(e.target.value)}
                           max={new Date().toISOString().slice(0, 10)}
-                          required
                           className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/10"
                         />
                       </div>
@@ -349,7 +348,7 @@ export default function LoginPage() {
                   </div>
                 )}
 
-                <button type="submit" disabled={loading || otp.length < 6 || (isNewUser && (!name.trim() || !gender || !dateOfBirth))}
+                <button type="submit" disabled={loading || otp.length < 6 || (isNewUser && (!name.trim() || !gender))}
                   className="w-full bg-primary hover:bg-primary-dark text-white font-bold py-3.5 rounded-xl transition-all disabled:opacity-60 flex items-center justify-center gap-2 text-sm shadow-sm">
                   {loading ? <><Spinner /> Verifying...</> : 'Verify & Sign In'}
                 </button>

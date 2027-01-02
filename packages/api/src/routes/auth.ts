@@ -54,12 +54,12 @@ router.post('/verify-otp', otpLimiter, validate(OtpVerifySchema), async (req: Re
     const match = await bcrypt.compare(String(otp), record.hashedOtp);
     if (!match) return res.status(400).json({ error: 'That verification code is incorrect. Check it and try again.' });
     user = await User.findOne({ email: normalizedEmail });
-    if (!user && (!name?.trim() || !gender || !dateOfBirth)) {
-      return res.status(400).json({ error: 'Name, gender, and date of birth are required to create an account.' });
+    if (!user && (!name?.trim() || !gender)) {
+      return res.status(400).json({ error: 'Name and gender are required to create an account.' });
     }
     record.used = true;
     await record.save();
-    if (!user) user = await User.create({ email: normalizedEmail, name: name.trim(), gender, dateOfBirth });
+    if (!user) user = await User.create({ email: normalizedEmail, name: name.trim(), gender, ...(dateOfBirth ? { dateOfBirth } : {}) });
   } else if (mobile) {
     const normalizedMobile = mobile.trim();
     record = await OTP.findOne({ mobile: normalizedMobile, used: false, expiresAt: { $gt: new Date() } }).sort({ createdAt: -1 });
@@ -67,13 +67,13 @@ router.post('/verify-otp', otpLimiter, validate(OtpVerifySchema), async (req: Re
     const match = await bcrypt.compare(String(otp), record.hashedOtp);
     if (!match) return res.status(400).json({ error: 'That verification code is incorrect. Check it and try again.' });
     user = await User.findOne({ mobile: normalizedMobile });
-    if (!user && (!name?.trim() || !gender || !dateOfBirth)) {
-      return res.status(400).json({ error: 'Name, gender, and date of birth are required to create an account.' });
+    if (!user && (!name?.trim() || !gender)) {
+      return res.status(400).json({ error: 'Name and gender are required to create an account.' });
     }
     record.used = true;
     await record.save();
     if (!user) {
-      user = await User.create({ mobile: normalizedMobile, name: name.trim(), gender, dateOfBirth });
+      user = await User.create({ mobile: normalizedMobile, name: name.trim(), gender, ...(dateOfBirth ? { dateOfBirth } : {}) });
       void sendWelcomeSms(normalizedMobile, 'Clickit').catch(() => {});
     }
   }
