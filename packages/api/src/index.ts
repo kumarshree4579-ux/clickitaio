@@ -48,14 +48,14 @@ app.use(cors({
   credentials: true,
 }));
 
-app.use(express.json({ limit: '2mb' }));
-
-// Raw body for Razorpay webhook signature verification
+// Raw body for Razorpay webhook signature verification — must be before express.json()
 app.use('/orders/webhook/razorpay', express.raw({ type: 'application/json' }), (req: any, _res, next) => {
   req.rawBody = req.body;
   req.body = {};
   next();
 });
+
+app.use(express.json({ limit: '2mb' }));
 
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 app.use(async (_req, res, next) => {
