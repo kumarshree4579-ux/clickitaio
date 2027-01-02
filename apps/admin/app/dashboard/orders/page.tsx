@@ -147,6 +147,7 @@ interface OrderRecord {
   paymentMethod: string;
   paymentStatus: string;
   razorpayOrderId?: string;
+  razorpayPaymentId?: string;
   subtotal: number;
   shippingCharge: number;
   discount: number;
@@ -647,6 +648,7 @@ function OrdersContent() {
   const [detailError, setDetailError] = useState('');
   const [actionError, setActionError] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
+  const [recheckingPayment, setRecheckingPayment] = useState(false);
   const [etaModal, setEtaModal] = useState(false);
   const [etaMinutes, setEtaMinutes] = useState('30');
   const [rejectModal, setRejectModal] = useState(false);
@@ -819,6 +821,24 @@ function OrdersContent() {
       setActionError(error instanceof Error ? error.message : 'Could not record cash collection.');
     } finally {
       setActionBusy(false);
+    }
+  }
+
+  async function recheckPayment() {
+    if (!selected) return;
+    setRecheckingPayment(true);
+    setActionError('');
+    try {
+      const response = await apiFetch(`/orders/${selected._id}/recheck-payment`, { method: 'POST' });
+      const data = (await response.json()) as OrderRecord & { error?: string };
+      if (!response.ok) throw new Error(getResponseError(data, 'Could not recheck payment.'));
+      setSelected(data);
+      setNewStatus(data.status);
+      void load(true);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not recheck payment.');
+    } finally {
+      setRecheckingPayment(false);
     }
   }
 
@@ -1085,6 +1105,20 @@ function OrdersContent() {
                       <span className={`rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide ${selected.paymentStatus === 'paid' ? 'bg-emerald-100 text-emerald-700' : selected.paymentStatus === 'failed' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>
                         {selected.paymentStatus === 'pending' && selected.paymentMethod === 'cod' ? 'Cash to collect' : selected.paymentStatus}
                       </span>
+                      {selected.paymentMethod === 'razorpay' && selected.razorpayOrderId && (
+                        <button
+                          type="button"
+                          onClick={() => void recheckPayment()}
+                          disabled={recheckingPayment || actionBusy}
+                          title="Recheck Razorpay payment status"
+                          aria-label="Recheck Razorpay payment status"
+                          className="ml-auto inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-indigo-200 bg-white text-indigo-600 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <svg className={`h-4 w-4 ${recheckingPayment ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 11a8.1 8.1 0 10-2.3 5.7M20 4v7h-7" />
+                          </svg>
+                        </button>
+                      )}
                     </div>
                   </section>
 

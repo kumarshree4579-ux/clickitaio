@@ -179,32 +179,20 @@ export default function CheckoutPage() {
       return;
     }
     setLoading(true); setError(''); setPaymentFailed(false);
-    // Re-validate cart right before placing
     try {
-      const validateRes = await apiFetch('/carts/validate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items: cart }),
-      });
-      const validateData = validateRes.ok ? await validateRes.json() : { unavailable: [] };
-      if (validateData.unavailable?.length) {
-        setError('Some items in your cart are no longer available. Please go back to your cart and remove them.');
-        setLoading(false);
-        return;
-      }
-    } catch {
-      // Network error — let the order API handle it
-    }
-    try {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 15000);
       const res = await apiFetch('/orders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           items: cart, address: selectedAddr, paymentMethod,
           couponCode: coupon?.coupon?.code,
           deliveryLocation: selectedAddr.location,
         }),
       });
+      window.clearTimeout(timeout);
       const data = await res.json();
       if (!res.ok) { setError(data.error || "We couldn't place your order. Please try again."); setLoading(false); return; }
 
@@ -224,8 +212,12 @@ export default function CheckoutPage() {
         total: data.order.total,
       };
       openRazorpayModal(pendingOrderRef.current);
-    } catch {
-      setError("We couldn't place your order. Please try again.");
+    } catch (placeError) {
+      if (placeError instanceof DOMException && placeError.name === 'AbortError') {
+        setError('The order request took too long. Please check My Orders before retrying.');
+      } else {
+        setError("We couldn't place your order. Please try again.");
+      }
       setLoading(false);
     }
   }
@@ -244,7 +236,17 @@ export default function CheckoutPage() {
       setPaymentInFlight(false);
     };
     document.body.appendChild(script);
+    const scriptTimeout = window.setTimeout(() => {
+      if (!script.dataset.loaded) {
+        script.remove();
+        setError("Payment form took too long to load. Please try again.");
+        setLoading(false);
+        setPaymentInFlight(false);
+      }
+    }, 12000);
     script.onload = () => {
+      script.dataset.loaded = 'true';
+      window.clearTimeout(scriptTimeout);
       const options = {
         key: pending.razorpayKeyId,
         amount: Number(pending.total) * 100,
@@ -255,9 +257,12 @@ export default function CheckoutPage() {
           paymentSucceeded = true;
           setPaymentFailed(false);
           try {
+            const verifyController = new AbortController();
+            const verifyTimeout = window.setTimeout(() => verifyController.abort(), 15000);
             const verifyRes = await apiFetch('/orders/verify-payment', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
+              signal: verifyController.signal,
               body: JSON.stringify({
                 orderId: pending.orderId,
                 razorpayOrderId: pending.razorpayOrderId,
@@ -265,6 +270,7 @@ export default function CheckoutPage() {
                 razorpaySignature: response.razorpay_signature,
               }),
             });
+            window.clearTimeout(verifyTimeout);
             if (!verifyRes.ok) {
               setError("We couldn't verify the payment. If your account was charged, please contact support.");
               setLoading(false);

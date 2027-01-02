@@ -214,7 +214,7 @@ router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, 
     if (paymentMethod === 'cod') {
       await Cart.findOneAndDelete({ user: req.user!.sub });
       sse.broadcastToAdmins('new_order', order);
-      await runWithTimeout(sendNewOrderPush(order), `Push failed for ${order.orderNumber}`);
+      void runWithTimeout(sendNewOrderPush(order), `Push failed for ${order.orderNumber}`);
 
       // Confirmation SMS + email
       const customer = await getCustomer(req.user!.sub);
@@ -252,7 +252,7 @@ async function confirmRazorpayOrder(orderId: Types.ObjectId, razorpayPaymentId: 
 
   await Cart.findOneAndDelete({ user: order.customer });
   sse.broadcastToAdmins('new_order', order);
-  await runWithTimeout(sendNewOrderPush(order), `Push failed for ${order.orderNumber}`);
+  void runWithTimeout(sendNewOrderPush(order), `Push failed for ${order.orderNumber}`);
   const customer = await getCustomer(order.customer);
   if (customer?.mobile) void sendOrderConfirmedSms(customer.mobile, 'Clickit').catch(() => {});
   if (customer?.email) void sendOrderConfirmationEmail(customer.email, order).catch(() => {});
@@ -354,7 +354,7 @@ router.post('/:id/switch-to-cod', requireAuth, async (req: AuthedRequest, res: R
 
     await Cart.findOneAndDelete({ user: req.user!.sub });
     sse.broadcastToAdmins('new_order', order);
-    await runWithTimeout(sendNewOrderPush(order), `Push failed for ${order.orderNumber}`);
+    void runWithTimeout(sendNewOrderPush(order), `Push failed for ${order.orderNumber}`);
     const customer = await getCustomer(req.user!.sub);
     if (customer?.mobile) void sendOrderConfirmedSms(customer.mobile, 'Clickit').catch(() => {});
     if (customer?.email) void sendOrderConfirmationEmail(customer.email, order).catch(() => {});
@@ -654,6 +654,85 @@ router.put('/:id/collect-cash', requireAuth, requireRole('super_admin', 'order_m
   } catch (error) {
     console.error('Failed to record cash collection:', error);
     return res.status(500).json({ error: 'Could not record cash collection.' });
+  }
+});
+
+// ── POST /:id/recheck-payment — Fetch the latest Razorpay payment status ───
+router.post('/:id/recheck-payment', requireAuth, requireRole('super_admin', 'order_manager'), async (req: AuthedRequest, res: Response) => {
+  if (!Types.ObjectId.isValid(req.params.id)) return res.status(404).json({ error: 'Order not found.' });
+
+  try {
+    const order = await Order.findById(req.params.id);
+    if (!order) return res.status(404).json({ error: 'Order not found.' });
+    if (order.paymentMethod !== 'razorpay') {
+      return res.status(400).json({ error: 'Payment recheck is only available for online payments.' });
+    }
+    if (!order.razorpayOrderId) {
+      return res.status(409).json({ error: 'Razorpay checkout has not started for this order.' });
+    }
+
+    const keyId = process.env.RAZORPAY_KEY_ID;
+    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    if (!keyId || !keySecret) {
+      return res.status(503).json({ error: 'Razorpay is not configured.' });
+    }
+
+    const response = await fetch(
+      `https://api.razorpay.com/v1/payments?count=100&order_id=${encodeURIComponent(order.razorpayOrderId)}`,
+      {
+        headers: {
+          Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}`,
+        },
+        signal: AbortSignal.timeout(10000),
+      },
+    );
+
+    if (!response.ok) {
+      const details = await response.json().catch(() => ({})) as { error?: { description?: string } };
+      throw new Error(details.error?.description || `Razorpay recheck failed (${response.status}).`);
+    }
+
+    const data = await response.json() as {
+      items?: Array<{ id: string; status: 'created' | 'authorized' | 'captured' | 'failed' | 'refunded' }>;
+    };
+    const payments = data.items || [];
+    const captured = payments.find(payment => payment.status === 'captured');
+
+    if (captured) {
+      const updated = await confirmRazorpayOrder(order._id as Types.ObjectId, captured.id);
+      const finalOrder = updated ?? await Order.findById(order._id);
+      return res.json(finalOrder);
+    }
+
+    const failed = payments.find(payment => payment.status === 'failed');
+    if (failed) {
+      const updated = await Order.findOneAndUpdate(
+        { _id: order._id, paymentMethod: 'razorpay', paymentStatus: 'pending' },
+        {
+          $set: { paymentStatus: 'failed' },
+          $push: {
+            statusHistory: {
+              status: 'pending',
+              at: new Date(),
+              note: `Razorpay reported payment failed (${failed.id})`,
+            },
+          },
+        },
+        { new: true },
+      );
+      if (updated) return res.json(updated);
+    }
+
+    if (payments.some(payment => payment.status === 'authorized')) {
+      return res.json(order);
+    }
+
+    return res.json(order);
+  } catch (error) {
+    console.error('Failed to recheck Razorpay payment:', error);
+    return res.status(502).json({
+      error: error instanceof Error ? error.message : 'Could not recheck payment status.',
+    });
   }
 });
 
