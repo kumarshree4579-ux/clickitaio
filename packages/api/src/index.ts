@@ -26,6 +26,9 @@ import cartsRoutes from './routes/carts';
 import usersRoutes from './routes/users';
 import eventsRoutes from './routes/events';
 import { ensureProductSearchIndex } from './services/productSearchIndex';
+import { ensureUserIndexes } from './services/userIndexes';
+
+let userIndexesPromise: Promise<void> | null = null;
 
 // ── Startup validation ─────────────────────────────────
 const app = express();
@@ -47,6 +50,13 @@ app.use(cors({
 
 app.use(express.json({ limit: '2mb' }));
 
+// Raw body for Razorpay webhook signature verification
+app.use('/orders/webhook/razorpay', express.raw({ type: 'application/json' }), (req: any, _res, next) => {
+  req.rawBody = req.body;
+  req.body = {};
+  next();
+});
+
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 app.use(async (_req, res, next) => {
   if (!process.env.MONGO_URI) {
@@ -55,6 +65,11 @@ app.use(async (_req, res, next) => {
   if (mongoose.connection.readyState === 1) return next();
   try {
     await mongoose.connect(process.env.MONGO_URI);
+    userIndexesPromise ??= ensureUserIndexes();
+    await userIndexesPromise.catch(error => {
+      console.error('User index migration failed:', error);
+      userIndexesPromise = null;
+    });
     return next();
   } catch (error) {
     console.error('MongoDB connection error', error);
@@ -89,6 +104,9 @@ async function start() {
   if (!process.env.MONGO_URI) throw new Error('MONGO_URI is required');
   await mongoose.connect(process.env.MONGO_URI);
   console.log('Connected to MongoDB');
+  await ensureUserIndexes().catch(error => {
+    console.error('User index migration failed:', error);
+  });
 
   const port = process.env.PORT || '4000';
   app.listen(port, () => {

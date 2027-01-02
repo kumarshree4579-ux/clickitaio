@@ -98,15 +98,33 @@ export default function LoginPage() {
     const body = isMobile
       ? { mobile: input, otp, name: isNewUser ? name : undefined, gender: isNewUser ? gender : undefined, dateOfBirth: isNewUser ? dateOfBirth : undefined }
       : { email: input, otp, name: isNewUser ? name : undefined, gender: isNewUser ? gender : undefined, dateOfBirth: isNewUser ? dateOfBirth : undefined };
-    const res = await fetch(`${API}/auth/verify-otp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const data = await res.json();
-    setLoading(false);
-    if (!res.ok) { setError(data.error || 'That verification code is incorrect. Please try again.'); return; }
-    localStorage.setItem('token', data.accessToken);
-    localStorage.setItem('refreshToken', data.refreshToken);
-    localStorage.setItem('user', JSON.stringify(data.user));
-    window.dispatchEvent(new Event('clickit:auth-changed'));
-    router.push('/');
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 15000);
+
+    try {
+      const res = await fetch(`${API}/auth/verify-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+      const data = await res.json();
+      if (!res.ok) { setError(data.error || 'That verification code is incorrect. Please try again.'); return; }
+      localStorage.setItem('token', data.accessToken);
+      localStorage.setItem('refreshToken', data.refreshToken);
+      localStorage.setItem('user', JSON.stringify(data.user));
+      window.dispatchEvent(new Event('clickit:auth-changed'));
+      router.push('/');
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        setError('Verification took too long. Please try again.');
+      } else {
+        setError('Could not connect to the server. Please try again.');
+      }
+    } finally {
+      window.clearTimeout(timeout);
+      setLoading(false);
+    }
   }
 
   return (

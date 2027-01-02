@@ -57,6 +57,8 @@ export interface IOrder extends Document {
   paymentStatus: PaymentStatus;
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
+  razorpayKeyId?: string;
+  stockDeducted?: boolean;
   notes?: string;
   statusHistory: { status: OrderStatus; at: Date; note?: string; changedBy?: Types.ObjectId }[];
   editHistory: IOrderEditHistoryEntry[];
@@ -89,6 +91,8 @@ const OrderSchema = new Schema<IOrder>({
   paymentStatus: { type: String, enum: ['pending','paid','failed','refunded'], default: 'pending' },
   razorpayOrderId: { type: String },
   razorpayPaymentId: { type: String },
+  razorpayKeyId: { type: String },
+  stockDeducted: { type: Boolean, default: false },
   notes: { type: String },
   statusHistory: [{
     status: String,

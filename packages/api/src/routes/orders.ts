@@ -106,6 +106,38 @@ async function getCustomer(userId: any) {
   return User.findById(userId).select('name email mobile').lean();
 }
 
+// ── Shared: deduct stock + record movements (idempotent via stockDeducted flag) ──
+async function deductStockForOrder(order: IOrder): Promise<boolean> {
+  for (const item of order.items) {
+    const updated = item.variantSku
+      ? await Product.findOneAndUpdate(
+          { _id: item.product, variants: { $elemMatch: { sku: item.variantSku, stock: { $gte: item.qty } } } },
+          { $inc: { 'variants.$.stock': -item.qty } },
+          { new: true },
+        )
+      : await Product.findOneAndUpdate(
+          { _id: item.product, stock: { $gte: item.qty } },
+          { $inc: { stock: -item.qty } },
+          { new: true },
+        );
+    if (!updated) return false;
+    const updatedVariant = item.variantSku
+      ? updated.variants.find(v => v.sku === item.variantSku)
+      : undefined;
+    const after = updatedVariant ? updatedVariant.stock : updated.stock;
+    await StockMovement.create({
+      product: item.product,
+      type: 'sale',
+      qty: -item.qty,
+      before: after + item.qty,
+      after,
+      reference: order.orderNumber,
+      createdBy: order.customer,
+    });
+  }
+  return true;
+}
+
 // ── POST / — Create order ──────────────────────────────────────────────────
 router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, res: Response) => {
   try {
@@ -174,33 +206,9 @@ router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, 
     });
 
     if (paymentMethod === 'cod') {
-      for (const item of items) {
-        const updated = item.variantSku
-          ? await Product.findOneAndUpdate(
-            { _id: item._id, variants: { $elemMatch: { sku: item.variantSku, stock: { $gte: item.qty } } } },
-            { $inc: { 'variants.$.stock': -item.qty } },
-            { new: true },
-          )
-          : await Product.findOneAndUpdate(
-            { _id: item._id, stock: { $gte: item.qty } },
-            { $inc: { stock: -item.qty } },
-            { new: true },
-          );
-        if (!updated) return res.status(409).json({ error: `Insufficient stock for one or more items. Please review your cart.` });
-        const updatedVariant = item.variantSku
-          ? updated.variants.find(candidate => candidate.sku === item.variantSku)
-          : undefined;
-        const after = updatedVariant ? updatedVariant.stock : updated.stock;
-        await StockMovement.create({
-          product: item._id,
-          type: 'sale',
-          qty: -item.qty,
-          before: after + item.qty,
-          after,
-          reference: order.orderNumber,
-          createdBy: req.user!.sub,
-        });
-      }
+      const deducted = await deductStockForOrder(order);
+      if (!deducted) return res.status(409).json({ error: `Insufficient stock for one or more items. Please review your cart.` });
+      await Order.findByIdAndUpdate(order._id, { stockDeducted: true });
     }
 
     if (paymentMethod === 'cod') {
@@ -216,8 +224,9 @@ router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, 
 
     if (paymentMethod === 'razorpay') {
       const rpOrder = await getRazorpay().orders.create({ amount: total * 100, currency: 'INR', receipt: order.orderNumber });
-      await Order.findByIdAndUpdate(order._id, { razorpayOrderId: rpOrder.id });
-      return res.status(201).json({ order, razorpayOrderId: rpOrder.id, razorpayKeyId: process.env.RAZORPAY_KEY_ID });
+      const keyId = process.env.RAZORPAY_KEY_ID!;
+      await Order.findByIdAndUpdate(order._id, { razorpayOrderId: rpOrder.id, razorpayKeyId: keyId });
+      return res.status(201).json({ order: { ...order.toObject(), razorpayOrderId: rpOrder.id, razorpayKeyId: keyId }, razorpayOrderId: rpOrder.id, razorpayKeyId: keyId });
     }
 
     return res.status(201).json({ order });
@@ -226,6 +235,29 @@ router.post('/', requireAuth, validate(OrderSchema), async (req: AuthedRequest, 
     return res.status(500).json({ error: "We couldn't place your order. Please try again." });
   }
 });
+
+// ── Shared: confirm a paid Razorpay order (idempotent) ────────────────────
+async function confirmRazorpayOrder(orderId: Types.ObjectId, razorpayPaymentId: string): Promise<IOrder | null> {
+  const order = await Order.findOneAndUpdate(
+    { _id: orderId, paymentMethod: 'razorpay', paymentStatus: 'pending' },
+    { paymentStatus: 'paid', status: 'confirmed', razorpayPaymentId, $push: { statusHistory: { status: 'confirmed', at: new Date(), note: 'Payment received' } } },
+    { new: true },
+  );
+  if (!order) return null; // already confirmed (idempotent)
+
+  if (!order.stockDeducted) {
+    await deductStockForOrder(order);
+    await Order.findByIdAndUpdate(order._id, { stockDeducted: true });
+  }
+
+  await Cart.findOneAndDelete({ user: order.customer });
+  sse.broadcastToAdmins('new_order', order);
+  await runWithTimeout(sendNewOrderPush(order), `Push failed for ${order.orderNumber}`);
+  const customer = await getCustomer(order.customer);
+  if (customer?.mobile) void sendOrderConfirmedSms(customer.mobile, 'Clickit').catch(() => {});
+  if (customer?.email) void sendOrderConfirmationEmail(customer.email, order).catch(() => {});
+  return order;
+}
 
 // ── POST /verify-payment ───────────────────────────────────────────────────
 router.post('/verify-payment', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -240,11 +272,7 @@ router.post('/verify-payment', requireAuth, async (req: AuthedRequest, res: Resp
       return res.status(400).json({ error: "We couldn't verify your payment. Please try again." });
     }
 
-    const existingOrder = await Order.findOne({
-      _id: orderId,
-      customer: req.user!.sub,
-      paymentMethod: 'razorpay',
-    });
+    const existingOrder = await Order.findOne({ _id: orderId, customer: req.user!.sub, paymentMethod: 'razorpay' });
     if (!existingOrder || existingOrder.razorpayOrderId !== razorpayOrderId) {
       return res.status(404).json({ error: "We couldn't find this payment order." });
     }
@@ -254,68 +282,86 @@ router.post('/verify-payment', requireAuth, async (req: AuthedRequest, res: Resp
     const expectedSig = crypto.createHmac('sha256', secret).update(`${razorpayOrderId}|${razorpayPaymentId}`).digest('hex');
     if (expectedSig !== razorpaySignature) return res.status(400).json({ error: "We couldn't verify your payment. Please try again or contact support if your account was charged." });
 
+    // Already paid — idempotent success
     if (existingOrder.paymentStatus === 'paid') {
-      if (existingOrder.razorpayPaymentId !== razorpayPaymentId) {
-        return res.status(409).json({ error: 'This order has already been paid using a different transaction.' });
-      }
       return res.json({ success: true, order: existingOrder });
     }
 
-    const order = await Order.findOneAndUpdate({
-      _id: existingOrder._id,
-      customer: req.user!.sub,
-      paymentMethod: 'razorpay',
-      paymentStatus: 'pending',
-      razorpayOrderId,
-    }, {
-      paymentStatus: 'paid', status: 'confirmed', razorpayPaymentId,
-      $push: { statusHistory: { status: 'confirmed', at: new Date(), note: 'Payment received' } },
-    }, { new: true });
+    const order = await confirmRazorpayOrder(existingOrder._id as Types.ObjectId, razorpayPaymentId);
+    // confirmRazorpayOrder returns null only if another process already confirmed it
+    const finalOrder = order ?? await Order.findById(existingOrder._id);
+    return res.json({ success: true, order: finalOrder });
+  } catch (error) {
+    console.error('Failed to verify order payment:', error);
+    return res.status(500).json({ error: "We couldn't verify your payment. Please try again." });
+  }
+});
 
-    if (!order) {
-      return res.status(409).json({ error: 'This order payment has already been updated. Please refresh your orders.' });
+// ── POST /webhook/razorpay — Server-side webhook (raw body) ────────────────
+router.post('/webhook/razorpay', async (req: any, res: Response) => {
+  try {
+    const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
+    if (!secret) return res.status(503).json({ error: 'Webhook secret not configured.' });
+
+    const sig = req.headers['x-razorpay-signature'] as string;
+    const rawBody: Buffer = req.rawBody;
+    if (!sig || !rawBody) return res.status(400).json({ error: 'Missing signature or body.' });
+
+    const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
+    if (expected !== sig) return res.status(400).json({ error: 'Invalid webhook signature.' });
+
+    const event = JSON.parse(rawBody.toString());
+    const entity = event?.payload?.payment?.entity;
+    if (!entity) return res.json({ received: true });
+
+    const razorpayOrderId: string = entity.order_id;
+    const razorpayPaymentId: string = entity.id;
+
+    if (event.event === 'payment.captured') {
+      const order = await Order.findOne({ razorpayOrderId, paymentMethod: 'razorpay' });
+      if (order && order.paymentStatus === 'pending') {
+        await confirmRazorpayOrder(order._id as Types.ObjectId, razorpayPaymentId);
+      }
+    } else if (event.event === 'payment.failed') {
+      await Order.findOneAndUpdate(
+        { razorpayOrderId, paymentMethod: 'razorpay', paymentStatus: 'pending' },
+        { paymentStatus: 'failed', $push: { statusHistory: { status: 'pending', at: new Date(), note: 'Payment failed — customer may retry' } } },
+      );
+    }
+
+    return res.json({ received: true });
+  } catch (error) {
+    console.error('Webhook error:', error);
+    return res.status(500).json({ error: 'Webhook processing failed.' });
+  }
+});
+
+// ── POST /:id/switch-to-cod — Fallback after failed online payment ─────────
+router.post('/:id/switch-to-cod', requireAuth, async (req: AuthedRequest, res: Response) => {
+  if (!Types.ObjectId.isValid(req.params.id)) return res.status(404).json({ error: 'Order not found.' });
+  try {
+    const order = await Order.findOneAndUpdate(
+      { _id: req.params.id, customer: req.user!.sub, paymentMethod: 'razorpay', paymentStatus: { $in: ['pending', 'failed'] }, status: 'pending' },
+      { paymentMethod: 'cod', paymentStatus: 'pending', status: 'received', $push: { statusHistory: { status: 'received', at: new Date(), note: 'Switched to Cash on Delivery' } } },
+      { new: true },
+    );
+    if (!order) return res.status(409).json({ error: 'This order cannot be switched to COD.' });
+
+    if (!order.stockDeducted) {
+      await deductStockForOrder(order);
+      await Order.findByIdAndUpdate(order._id, { stockDeducted: true });
     }
 
     await Cart.findOneAndDelete({ user: req.user!.sub });
     sse.broadcastToAdmins('new_order', order);
     await runWithTimeout(sendNewOrderPush(order), `Push failed for ${order.orderNumber}`);
-
-    for (const item of order.items) {
-      const prod = await Product.findById(item.product);
-      if (prod) {
-        const variant = item.variantSku
-          ? prod.variants.find(candidate => candidate.sku === item.variantSku)
-          : undefined;
-        const before = variant ? variant.stock : prod.stock;
-        const after = Math.max(0, before - item.qty);
-        if (item.variantSku) {
-          await Product.findOneAndUpdate(
-            { _id: item.product, variants: { $elemMatch: { sku: item.variantSku } } },
-            { $set: { 'variants.$.stock': after } },
-          );
-        } else {
-          await Product.findByIdAndUpdate(item.product, { stock: after });
-        }
-        await StockMovement.create({
-          product: item.product,
-          type: 'sale',
-          qty: -item.qty,
-          before,
-          after,
-          reference: order.orderNumber,
-          createdBy: order.customer,
-        });
-      }
-    }
-
-    const customer = await getCustomer(order.customer);
+    const customer = await getCustomer(req.user!.sub);
     if (customer?.mobile) void sendOrderConfirmedSms(customer.mobile, 'Clickit').catch(() => {});
     if (customer?.email) void sendOrderConfirmationEmail(customer.email, order).catch(() => {});
-
     return res.json({ success: true, order });
   } catch (error) {
-    console.error('Failed to verify order payment:', error);
-    return res.status(500).json({ error: "We couldn't verify your payment. Please try again." });
+    console.error('Failed to switch to COD:', error);
+    return res.status(500).json({ error: 'Could not switch to Cash on Delivery.' });
   }
 });
 
@@ -328,10 +374,7 @@ router.get('/', requireAuth, async (req: AuthedRequest, res: Response) => {
   const filter: Record<string, unknown> = {};
   if (!['super_admin', 'order_manager'].includes(req.user!.role)) {
     filter.customer = req.user!.sub;
-    filter.$or = [
-      { paymentMethod: { $ne: 'razorpay' } },
-      { paymentStatus: { $ne: 'pending' } },
-    ];
+    // Show pending Razorpay orders too so customers can retry payment
   }
   if (status) {
     if (status === 'running') {
@@ -396,13 +439,6 @@ router.get('/:id', requireAuth, async (req: AuthedRequest, res: Response) => {
   if (!order) return res.status(404).json({ error: "We couldn't find this order." });
   const customerId = (order.customer as any)?._id?.toString() ?? order.customer.toString();
   if (!['super_admin', 'order_manager'].includes(req.user!.role) && customerId !== req.user!.sub) {
-    return res.status(404).json({ error: "We couldn't find this order." });
-  }
-  if (
-    !['super_admin', 'order_manager'].includes(req.user!.role)
-    && order.paymentMethod === 'razorpay'
-    && order.paymentStatus === 'pending'
-  ) {
     return res.status(404).json({ error: "We couldn't find this order." });
   }
   return res.json(order);

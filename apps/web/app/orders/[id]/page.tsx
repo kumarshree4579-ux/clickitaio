@@ -42,6 +42,8 @@ function OrderDetail() {
   const [order, setOrder] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [cancelling, setCancelling] = useState(false);
+  const [retryingPayment, setRetryingPayment] = useState(false);
+  const [switchingToCod, setSwitchingToCod] = useState(false);
   const [showConfetti, setShowConfetti] = useState(isSuccess);
 
   useEffect(() => {
@@ -74,10 +76,91 @@ function OrderDetail() {
     }
 
     fetchOrder();
-    // Live tracking polling
-    const interval = setInterval(fetchOrder, 10000);
+    // Poll only while order is unresolved (pending payment or active delivery)
+    const TERMINAL = ['delivered', 'completed', 'cancelled', 'returned', 'refunded', 'abandoned'];
+    const PAYMENT_TERMINAL = ['paid', 'failed', 'refunded'];
+    const interval = setInterval(() => {
+      setOrder((prev: any) => {
+        if (prev && TERMINAL.includes(prev.status) && PAYMENT_TERMINAL.includes(prev.paymentStatus)) {
+          clearInterval(interval);
+        }
+        return prev;
+      });
+      fetchOrder();
+    }, 10000);
     return () => clearInterval(interval);
   }, [params.id]);
+
+  async function retryPayment() {
+    if (!order?.razorpayOrderId) return;
+    setRetryingPayment(true);
+    try {
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      document.body.appendChild(script);
+      await new Promise<void>((resolve, reject) => {
+        script.onload = () => resolve();
+        script.onerror = () => reject(new Error('Failed to load Razorpay'));
+      });
+      const options = {
+        key: order.razorpayKeyId,
+        amount: Number(order.total) * 100,
+        currency: 'INR',
+        name: 'Clickit',
+        order_id: order.razorpayOrderId,
+        handler: async (response: any) => {
+          try {
+            const verifyRes = await apiFetch('/orders/verify-payment', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                orderId: order._id,
+                razorpayOrderId: order.razorpayOrderId,
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
+              }),
+            });
+            if (verifyRes.ok) {
+              const updated = await verifyRes.json();
+              setOrder(updated.order || updated);
+              localStorage.removeItem('cart');
+              localStorage.removeItem('coupon');
+              window.dispatchEvent(new Event('cart-updated'));
+              setShowConfetti(true);
+            }
+          } finally {
+            setRetryingPayment(false);
+          }
+        },
+        modal: { ondismiss: () => setRetryingPayment(false) },
+        prefill: { name: order.address?.name, contact: order.address?.phone },
+        theme: { color: '#4f46e5' },
+      };
+      // @ts-ignore
+      const payment = new window.Razorpay(options);
+      payment.on('payment.failed', () => setRetryingPayment(false));
+      payment.open();
+    } catch {
+      setRetryingPayment(false);
+    }
+  }
+
+  async function switchToCod() {
+    setSwitchingToCod(true);
+    try {
+      const res = await apiFetch(`/orders/${order._id}/switch-to-cod`, { method: 'POST' });
+      if (res.ok) {
+        const updated = await res.json();
+        setOrder(updated.order || updated);
+        localStorage.removeItem('cart');
+        localStorage.removeItem('coupon');
+        window.dispatchEvent(new Event('cart-updated'));
+        setShowConfetti(true);
+      }
+    } finally {
+      setSwitchingToCod(false);
+    }
+  }
 
   async function cancelOrder() {
     if (!await showConfirm('Are you sure you want to cancel this order?', 'Cancel order?')) return;
@@ -157,6 +240,49 @@ function OrderDetail() {
                 LIVE
               </div>}
             </div>
+          </div>
+        )}
+
+        {/* Payment Failed banner */}
+        {order.paymentMethod === 'razorpay' && order.paymentStatus === 'failed' && order.status === 'pending' && (
+          <div className="bg-red-50 border border-red-200 rounded-2xl p-4 space-y-3">
+            <div className="flex items-center gap-3">
+              <span className="text-2xl">❌</span>
+              <div>
+                <p className="text-sm font-bold text-red-900">Payment Failed</p>
+                <p className="text-xs text-red-700 mt-0.5">Your order is saved. Retry payment or switch to Cash on Delivery.</p>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <button onClick={() => void retryPayment()} disabled={retryingPayment || switchingToCod}
+                className="flex-1 bg-red-600 hover:bg-red-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl disabled:opacity-50 transition-colors">
+                {retryingPayment ? 'Opening...' : 'Retry Payment'}
+              </button>
+              <button onClick={() => void switchToCod()} disabled={retryingPayment || switchingToCod}
+                className="flex-1 border border-gray-300 text-gray-700 text-xs font-bold px-4 py-2.5 rounded-xl disabled:opacity-50 hover:bg-gray-50 transition-colors">
+                {switchingToCod ? 'Switching...' : 'Pay Cash on Delivery'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Pending payment banner */}
+        {order.paymentMethod === 'razorpay' && order.paymentStatus === 'pending' && order.status === 'pending' && (
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <span className="text-2xl">⏳</span>
+              <div>
+                <p className="text-sm font-bold text-amber-900">Payment Pending</p>
+                <p className="text-xs text-amber-700 mt-0.5">Your order is reserved. Complete payment to confirm it.</p>
+              </div>
+            </div>
+            <button
+              onClick={() => void retryPayment()}
+              disabled={retryingPayment}
+              className="shrink-0 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-4 py-2.5 rounded-xl disabled:opacity-50 transition-colors"
+            >
+              {retryingPayment ? 'Opening...' : 'Pay Now'}
+            </button>
           </div>
         )}
 

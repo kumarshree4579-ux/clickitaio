@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import DeliveryMap from '../../components/DeliveryMap';
@@ -33,6 +33,10 @@ export default function CheckoutPage() {
   const onlinePaymentEnabled = storeSettings?.isOnlinePaymentEnabled === true;
   const [coupon, setCoupon] = useState<any>(null);
   const [deliveryFee, setDeliveryFee] = useState<number | null>(null);
+  // Tracks a pending Razorpay order so we never create a duplicate while payment is in-flight
+  const pendingOrderRef = useRef<{ orderId: string; razorpayOrderId: string; razorpayKeyId: string; total: number } | null>(null);
+  const [paymentFailed, setPaymentFailed] = useState(false);
+  const [paymentInFlight, setPaymentInFlight] = useState(false);
 
   useEffect(() => {
     const c = JSON.parse(localStorage.getItem('cart') || '[]');
@@ -169,8 +173,13 @@ export default function CheckoutPage() {
       setError('Please add a delivery location to this address before placing your order.');
       return;
     }
-    setLoading(true); setError('');
-    // Re-validate cart right before placing — catches products inactivated while on this page
+    // If a Razorpay order already exists (e.g. user dismissed modal), reopen it instead of creating a new one
+    if (pendingOrderRef.current && paymentMethod === 'razorpay') {
+      openRazorpayModal(pendingOrderRef.current);
+      return;
+    }
+    setLoading(true); setError(''); setPaymentFailed(false);
+    // Re-validate cart right before placing
     try {
       const validateRes = await apiFetch('/carts/validate', {
         method: 'POST',
@@ -207,69 +216,134 @@ export default function CheckoutPage() {
         return;
       }
 
-      const script = document.createElement('script');
-      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-      script.onerror = () => {
-        script.remove();
-        setError("We couldn't load the payment form. Your cart is saved; please try again.");
-        setLoading(false);
+      // Store pending order so we can reuse it on retry without creating a duplicate
+      pendingOrderRef.current = {
+        orderId: data.order._id,
+        razorpayOrderId: data.razorpayOrderId,
+        razorpayKeyId: data.razorpayKeyId,
+        total: data.order.total,
       };
-      document.body.appendChild(script);
-      script.onload = () => {
-        const options = {
-          key: data.razorpayKeyId,
-          amount: Number(data.order.total) * 100,
-          currency: 'INR',
-          name: 'Clickit',
-          order_id: data.razorpayOrderId,
-          handler: async (response: any) => {
-            try {
-              const verifyRes = await apiFetch('/orders/verify-payment', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  orderId: data.order._id,
-                  razorpayOrderId: data.razorpayOrderId,
-                  razorpayPaymentId: response.razorpay_payment_id,
-                  razorpaySignature: response.razorpay_signature,
-                }),
-              });
-              if (!verifyRes.ok) {
-                setError("We couldn't verify the payment. If your account was charged, please contact support.");
-                setLoading(false);
-                return;
-              }
-              localStorage.removeItem('cart');
-              localStorage.removeItem('coupon');
-              window.dispatchEvent(new Event('cart-updated'));
-              router.push(`/orders/${data.order._id}?success=1`);
-            } catch {
-              setError("We couldn't verify the payment. If your account was charged, please contact support.");
-            } finally {
-              setLoading(false);
-            }
-          },
-          modal: {
-            ondismiss: () => {
-              setError('Payment was cancelled. Your cart is saved, so you can try again.');
-              setLoading(false);
-            },
-          },
-          prefill: { name: selectedAddr.name, contact: selectedAddr.phone },
-          theme: { color: '#4f46e5' },
-        };
-        // @ts-ignore
-        const payment = new window.Razorpay(options);
-        payment.on('payment.failed', (response: any) => {
-          setError(response.error?.description || 'Payment failed. Your cart is saved, so you can try again.');
-          setLoading(false);
-        });
-        payment.open();
-      };
+      openRazorpayModal(pendingOrderRef.current);
     } catch {
       setError("We couldn't place your order. Please try again.");
       setLoading(false);
     }
+  }
+
+  function openRazorpayModal(pending: { orderId: string; razorpayOrderId: string; razorpayKeyId: string; total: number }) {
+    if (paymentInFlight) return; // prevent double-open
+    setPaymentInFlight(true);
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.onerror = () => {
+      script.remove();
+      setError("We couldn't load the payment form. Your cart is saved; please try again.");
+      setLoading(false);
+      setPaymentInFlight(false);
+    };
+    document.body.appendChild(script);
+    script.onload = () => {
+      const options = {
+        key: pending.razorpayKeyId,
+        amount: Number(pending.total) * 100,
+        currency: 'INR',
+        name: 'Clickit',
+        order_id: pending.razorpayOrderId,
+        handler: async (response: any) => {
+          try {
+            const verifyRes = await apiFetch('/orders/verify-payment', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                orderId: pending.orderId,
+                razorpayOrderId: pending.razorpayOrderId,
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
+              }),
+            });
+            if (!verifyRes.ok) {
+              setError("We couldn't verify the payment. If your account was charged, please contact support.");
+              setLoading(false);
+              setPaymentInFlight(false);
+              return;
+            }
+            pendingOrderRef.current = null;
+            localStorage.removeItem('cart');
+            localStorage.removeItem('coupon');
+            window.dispatchEvent(new Event('cart-updated'));
+            router.push(`/orders/${pending.orderId}?success=1`);
+          } catch {
+            setError("We couldn't verify the payment. If your account was charged, please contact support.");
+          } finally {
+            setLoading(false);
+            setPaymentInFlight(false);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            // Don't clear pendingOrderRef — user can retry the same Razorpay order
+            setError('Payment was cancelled. Tap "Pay & Complete" to try again without creating a new order.');
+            setLoading(false);
+            setPaymentInFlight(false);
+          },
+        },
+        prefill: { name: selectedAddr?.name, contact: selectedAddr?.phone },
+        theme: { color: '#4f46e5' },
+      };
+      // @ts-ignore
+      const payment = new window.Razorpay(options);
+      payment.on('payment.failed', (_response: any) => {
+        setPaymentFailed(true);
+        setError('');
+        setLoading(false);
+        setPaymentInFlight(false);
+      });
+      payment.open();
+    };
+  }
+
+  // Payment Failed screen — shown after Razorpay payment.failed event
+  if (paymentFailed && pendingOrderRef.current) {
+    const pending = pendingOrderRef.current;
+    return (
+      <main className="min-h-screen bg-gray-50 flex flex-col items-center justify-center px-4 py-12">
+        <div className="max-w-sm w-full bg-white rounded-3xl shadow-lg p-8 text-center space-y-5">
+          <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center text-4xl mx-auto">❌</div>
+          <h1 className="text-2xl font-black text-gray-900">Payment Failed</h1>
+          <p className="text-gray-500 text-sm">Your payment could not be processed. Your order is saved — you can retry or pay cash on delivery.</p>
+          <button
+            onClick={() => { setPaymentFailed(false); openRazorpayModal(pending); }}
+            disabled={paymentInFlight}
+            className="w-full bg-primary text-white py-3.5 rounded-xl font-bold hover:bg-primary-dark transition-all disabled:opacity-60"
+          >
+            {paymentInFlight ? 'Opening...' : 'Retry Payment'}
+          </button>
+          <button
+            onClick={async () => {
+              setLoading(true);
+              const res = await apiFetch(`/orders/${pending.orderId}/switch-to-cod`, { method: 'POST' });
+              if (res.ok) {
+                pendingOrderRef.current = null;
+                localStorage.removeItem('cart');
+                localStorage.removeItem('coupon');
+                window.dispatchEvent(new Event('cart-updated'));
+                router.push(`/orders/${pending.orderId}?success=1`);
+              } else {
+                const d = await res.json();
+                setError(d.error || 'Could not switch to COD.');
+                setPaymentFailed(false);
+                setLoading(false);
+              }
+            }}
+            disabled={loading}
+            className="w-full border-2 border-gray-200 text-gray-700 py-3.5 rounded-xl font-bold hover:bg-gray-50 transition-all disabled:opacity-60"
+          >
+            {loading ? 'Switching...' : 'Pay Cash on Delivery Instead'}
+          </button>
+          {error && <p className="text-red-500 text-sm font-medium">{error}</p>}
+        </div>
+      </main>
+    );
   }
 
   return (

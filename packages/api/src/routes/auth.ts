@@ -42,55 +42,63 @@ router.post('/request-otp', otpLimiter, validate(OtpRequestSchema), async (req: 
 
 // POST /auth/verify-otp
 router.post('/verify-otp', otpLimiter, validate(OtpVerifySchema), async (req: Request, res: Response) => {
-  const { email, mobile, otp, name, gender, dateOfBirth } = req.body;
-  
-  let record;
-  let user;
+  try {
+    const { email, mobile, otp, name, gender, dateOfBirth } = req.body;
+    
+    let record;
+    let user;
 
-  if (email) {
-    const normalizedEmail = email.toLowerCase().trim();
-    record = await OTP.findOne({ email: normalizedEmail, used: false, expiresAt: { $gt: new Date() } }).sort({ createdAt: -1 });
-    if (!record) return res.status(400).json({ error: 'Your verification code has expired. Request a new code and try again.' });
-    const match = await bcrypt.compare(String(otp), record.hashedOtp);
-    if (!match) return res.status(400).json({ error: 'That verification code is incorrect. Check it and try again.' });
-    user = await User.findOne({ email: normalizedEmail });
-    if (!user && (!name?.trim() || !gender)) {
-      return res.status(400).json({ error: 'Name and gender are required to create an account.' });
+    if (email) {
+      const normalizedEmail = email.toLowerCase().trim();
+      record = await OTP.findOne({ email: normalizedEmail, used: false, expiresAt: { $gt: new Date() } }).sort({ createdAt: -1 });
+      if (!record) return res.status(400).json({ error: 'Your verification code has expired. Request a new code and try again.' });
+      const match = await bcrypt.compare(String(otp), record.hashedOtp);
+      if (!match) return res.status(400).json({ error: 'That verification code is incorrect. Check it and try again.' });
+      user = await User.findOne({ email: normalizedEmail });
+      if (!user && (!name?.trim() || !gender)) {
+        return res.status(400).json({ error: 'Name and gender are required to create an account.' });
+      }
+      record.used = true;
+      await record.save();
+      if (!user) user = await User.create({ email: normalizedEmail, name: name.trim(), gender, ...(dateOfBirth ? { dateOfBirth } : {}) });
+    } else if (mobile) {
+      const normalizedMobile = mobile.trim();
+      record = await OTP.findOne({ mobile: normalizedMobile, used: false, expiresAt: { $gt: new Date() } }).sort({ createdAt: -1 });
+      if (!record) return res.status(400).json({ error: 'Your verification code has expired. Request a new code and try again.' });
+      const match = await bcrypt.compare(String(otp), record.hashedOtp);
+      if (!match) return res.status(400).json({ error: 'That verification code is incorrect. Check it and try again.' });
+      user = await User.findOne({ mobile: normalizedMobile });
+      if (!user && (!name?.trim() || !gender)) {
+        return res.status(400).json({ error: 'Name and gender are required to create an account.' });
+      }
+      record.used = true;
+      await record.save();
+      if (!user) {
+        user = await User.create({ mobile: normalizedMobile, name: name.trim(), gender, ...(dateOfBirth ? { dateOfBirth } : {}) });
+        void sendWelcomeSms(normalizedMobile, 'Clickit').catch(() => {});
+      }
     }
-    record.used = true;
-    await record.save();
-    if (!user) user = await User.create({ email: normalizedEmail, name: name.trim(), gender, ...(dateOfBirth ? { dateOfBirth } : {}) });
-  } else if (mobile) {
-    const normalizedMobile = mobile.trim();
-    record = await OTP.findOne({ mobile: normalizedMobile, used: false, expiresAt: { $gt: new Date() } }).sort({ createdAt: -1 });
-    if (!record) return res.status(400).json({ error: 'Your verification code has expired. Request a new code and try again.' });
-    const match = await bcrypt.compare(String(otp), record.hashedOtp);
-    if (!match) return res.status(400).json({ error: 'That verification code is incorrect. Check it and try again.' });
-    user = await User.findOne({ mobile: normalizedMobile });
-    if (!user && (!name?.trim() || !gender)) {
-      return res.status(400).json({ error: 'Name and gender are required to create an account.' });
+
+    if (!user) return res.status(400).json({ error: "We couldn't create your account. Please try again." });
+    const accessToken = signAccessToken({ sub: user._id.toString(), email: user.email, role: user.role });
+    const refreshToken = signRefreshToken({ sub: user._id.toString() });
+    
+    await Session.create({
+      user: user._id,
+      refreshToken,
+      userAgent: req.headers['user-agent'] || 'Unknown Device',
+      ip: req.ip || req.connection.remoteAddress || 'Unknown IP',
+      expiresAt: new Date(Date.now() + SESSION_TTL)
+    });
+
+    return res.json({ accessToken, refreshToken, user: { id: user._id, email: user.email, role: user.role, name: user.name, mobile: user.mobile, gender: user.gender, dateOfBirth: user.dateOfBirth } });
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 11000) {
+      return res.status(409).json({ error: 'This account identifier is already linked to another account.' });
     }
-    record.used = true;
-    await record.save();
-    if (!user) {
-      user = await User.create({ mobile: normalizedMobile, name: name.trim(), gender, ...(dateOfBirth ? { dateOfBirth } : {}) });
-      void sendWelcomeSms(normalizedMobile, 'Clickit').catch(() => {});
-    }
+    console.error('Failed to verify OTP:', error);
+    return res.status(500).json({ error: 'We could not verify your account. Please try again.' });
   }
-
-  if (!user) return res.status(400).json({ error: "We couldn't create your account. Please try again." });
-  const accessToken = signAccessToken({ sub: user._id.toString(), email: user.email, role: user.role });
-  const refreshToken = signRefreshToken({ sub: user._id.toString() });
-  
-  await Session.create({
-    user: user._id,
-    refreshToken,
-    userAgent: req.headers['user-agent'] || 'Unknown Device',
-    ip: req.ip || req.connection.remoteAddress || 'Unknown IP',
-    expiresAt: new Date(Date.now() + SESSION_TTL)
-  });
-
-  return res.json({ accessToken, refreshToken, user: { id: user._id, email: user.email, role: user.role, name: user.name, mobile: user.mobile, gender: user.gender, dateOfBirth: user.dateOfBirth } });
 });
 
 // POST /auth/login

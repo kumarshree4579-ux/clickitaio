@@ -17,8 +17,8 @@ export interface IUser extends Document {
 
 const UserSchema = new Schema<IUser>({
   name: { type: String },
-  email: { type: String, sparse: true, unique: true },
-  mobile: { type: String, sparse: true, unique: true },
+  email: { type: String },
+  mobile: { type: String },
   gender: { type: String, enum: ['female', 'male', 'non_binary', 'prefer_not_to_say'] },
   dateOfBirth: { type: String, match: /^\d{4}-\d{2}-\d{2}$/ },
   passwordHash: { type: String },
